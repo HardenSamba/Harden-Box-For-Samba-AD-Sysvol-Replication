@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hardensamba-modulekit"
+version = "1.0.0"
+description = "Inter-module contract and conformance validator for the HardenSamba ecosystem"
+requires-python = ">=3.11"
+dependencies = ["PyYAML", "jsonschema"]
+
+[project.scripts]
+modulekit = "modulekit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

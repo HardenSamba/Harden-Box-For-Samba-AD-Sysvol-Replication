@@ -1,0 +1,20 @@
+name: hardensamba-modulekit
+summary: Inter-module contract for the HardenSamba ecosystem and the tool that enforces
+  it.
+version: 1.0.0
+language:
+  primary: python
+  exceptions: []
+installs_on:
+- domain-controller
+- member-server
+- workstation
+requires:
+  samba_ad_domain: false
+  debian_packages:
+  - python3-yaml
+  - python3-jsonschema
+provides:
+  commands:
+  - modulekit
+writes: {}

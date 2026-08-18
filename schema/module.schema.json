@@ -1,0 +1,280 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HardenSamba/hardensamba-modulekit/schema/module.schema.json",
+  "title": "HardenSamba module manifest",
+  "type": "object",
+  "required": [
+    "name",
+    "summary",
+    "version",
+    "language",
+    "requires",
+    "installs_on"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Module name. Equals the repository name and the Debian source package name."
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "One sentence. If it needs two, the module is mis-scoped."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+[.][0-9]+[.][0-9]+"
+    },
+    "language": {
+      "type": "object",
+      "required": [
+        "primary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "primary": {
+          "enum": [
+            "python",
+            "declarative"
+          ]
+        },
+        "exceptions": {
+          "type": "array",
+          "description": "Non-Python components, each with a justification.",
+          "items": {
+            "type": "object",
+            "required": [
+              "component",
+              "language",
+              "reason"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "component": {
+                "type": "string"
+              },
+              "language": {
+                "enum": [
+                  "powershell",
+                  "typescript",
+                  "javascript",
+                  "c",
+                  "shell"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "installs_on": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "domain-controller",
+          "member-server",
+          "workstation"
+        ]
+      }
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "samba_ad_domain": {
+          "type": "boolean"
+        },
+        "samba_min_version": {
+          "type": "string"
+        },
+        "functional_level": {
+          "type": "string"
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "strength"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              },
+              "strength": {
+                "enum": [
+                  "depends",
+                  "recommends",
+                  "suggests"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "debian_packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "provides": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "number",
+              "protocol",
+              "purpose"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "protocol": {
+                "enum": [
+                  "tcp",
+                  "udp"
+                ]
+              },
+              "purpose": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "systemd_units": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "[.](service|timer|socket)$"
+          }
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "writes": {
+      "type": "object",
+      "description": "Everything touched outside the module's own package directory. Undeclared writes fail validation.",
+      "additionalProperties": false,
+      "properties": {
+        "smb_conf_fragment": {
+          "type": "string",
+          "pattern": "^/etc/samba/conf[.]d/[a-z0-9-]+[.]conf$"
+        },
+        "config_dir": {
+          "type": "string",
+          "pattern": "^/etc/hardensamba/[a-z0-9-]+/?$"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dns_records": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "service_accounts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "firewall_rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "directory_objects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "schema_extension": {
+      "type": "object",
+      "description": "Present only if the module extends the AD schema. Requires review.",
+      "required": [
+        "oid_arc",
+        "justification"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "oid_arc": {
+          "type": "string"
+        },
+        "justification": {
+          "type": "string"
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "classes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "upstream": {
+      "type": "object",
+      "description": "Present when the module is forked from an existing project.",
+      "required": [
+        "project",
+        "url",
+        "licence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "licence": {
+          "type": "string"
+        },
+        "divergence": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
