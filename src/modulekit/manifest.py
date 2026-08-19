@@ -12,11 +12,14 @@ from jsonschema import Draft202012Validator
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schema" / "module.schema.json"
 
 
-# Reads MODULE.yaml from a module directory.
+# Reads MODULE.yaml from a module directory, refusing a tree that holds no
+# manifest: absence means this is not a module, not that it fails the contract.
 def load(module_dir: Path) -> dict[str, Any]:
+    if not module_dir.is_dir():
+        raise FileNotFoundError(f"{module_dir} is not a directory")
     path = module_dir / "MODULE.yaml"
     if not path.is_file():
-        raise FileNotFoundError("MODULE.yaml not found at the module root")
+        raise FileNotFoundError(f"no MODULE.yaml at the root of {module_dir}")
     with path.open(encoding="utf-8") as handle:
         data = yaml.safe_load(handle)
     if not isinstance(data, dict):
