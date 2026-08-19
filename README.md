@@ -14,8 +14,11 @@ and the `modulekit` command that checks a module against it. Think of it as
 
 ## Status
 
-Working, not a scaffold. This is the one module in the ecosystem that had to
-exist before the others, so it was built first.
+Working, not a scaffold. The three subcommands run, the test suite passes, and
+this repository validates itself. It is the one module in the ecosystem that had
+to exist before the others, so it was built first. It does not yet satisfy every
+rule of its own contract, and the gaps are listed below rather than left for a
+reader to discover.
 
 What exists and runs today:
 
@@ -29,17 +32,32 @@ What is not there yet, stated plainly:
 | Missing | Consequence |
 |---|---|
 | `debian/` packaging | No `.deb`, so no APT install. Source only. |
+| `install.sh` | Contract 13 lists one. There is none, so installation is manual. |
 | `.github/workflows/` | This repository has no CI of its own. |
-| `docs/` content | The directory exists and is empty. |
+| `docs/` | Not in the repository at all. See [Layout](#layout). |
 | `LICENSE` | The licence is undecided. See [Licence](#licence). |
 | `modulekit ports` | The port registry is planned, not implemented. |
+| `mypy --strict` conformance | Five errors, listed in [Development](#development). |
 | Built-package write checking | Contract rule 2.3 is stated but only partly enforced. |
 
-The distinction that matters for rule 2.3: `modulekit validate` checks that the
-`writes` block is well formed and stays inside the permitted paths. It does not
-yet open a built `.deb` and compare its file list against that block, so a
-module that declares one thing and installs another still passes today. Making
-that check real is the next substantial piece of work.
+Two of those rows describe the module failing its own contract, so they are
+worth stating in full rather than leaving in a table.
+
+**`mypy --strict src` does not pass.** Contract 7.4 and 8.5 require it. It
+currently reports five errors in `src/modulekit/norms/headers.py` and
+`src/modulekit/norms/sizing.py`, all from reading `lineno`, `body` and
+`end_lineno` off a bare `ast.AST`, which typeshed does not declare them on. The
+errors are real typing gaps rather than missing stubs, and they remain after
+`types-PyYAML` and `types-jsonschema` are installed.
+
+**Rule 2.3 is only partly enforced.** `modulekit validate` checks that the
+`writes` block is well formed, and that `config_dir` and `smb_conf_fragment`
+match the path shapes contract 3.2 and 3.3 permit. The other keys (`paths`,
+`dns_records`, `firewall_rules`, `service_accounts`, `directory_objects`) are
+free-form strings that the schema does not constrain at all. Nothing opens a
+built `.deb` and compares its file list against the block either, so a module
+that declares one thing and installs another still passes today. Making that
+check real is the next substantial piece of work.
 
 ## What it does
 
@@ -149,14 +167,24 @@ Until then, use the source path below.
 sudo apt install python3-yaml python3-jsonschema git
 git clone https://github.com/HardenSamba/hardensamba-modulekit.git
 cd hardensamba-modulekit
-python3 -m modulekit.cli validate /path/to/your/module
+PYTHONPATH=src python3 -m modulekit.cli validate /path/to/your/module
 ```
 
-For the `modulekit` command name on `PATH`:
+The package lives under `src/`, not at the repository root, so `PYTHONPATH=src`
+is required. Without it the command fails with
+`No module named 'modulekit'`.
+
+For the `modulekit` command name on `PATH`, install the checkout into a virtual
+environment. Debian 12 and later refuse `pip install --user` against the system
+interpreter (PEP 668, externally-managed-environment), and contract 7.2 forbids
+`pip` at install time for a packaged module, so this is a development
+convenience rather than the supported installation route:
 
 ```bash
-pip install --user -e .
-modulekit validate /path/to/your/module
+sudo apt install python3-venv
+python3 -m venv .venv
+.venv/bin/pip install -e .
+.venv/bin/modulekit validate /path/to/your/module
 ```
 
 One caveat worth knowing before you choose. The validator resolves the schema
@@ -187,6 +215,10 @@ PYTHONPATH=/tmp/mk/src python3 -m modulekit.cli lint src tests
 Three subcommands: `validate`, `lint` and `manifest`. The first two exit
 non-zero on failure, which is the point: a failing `modulekit validate` should
 fail the module's CI.
+
+The examples below assume the `modulekit` command is on `PATH`. From a plain
+checkout it is not; use `PYTHONPATH=src python3 -m modulekit.cli` in its place,
+as in [From CI, without installing](#from-ci-without-installing).
 
 ### validate
 
@@ -307,8 +339,9 @@ Behaviour comes from the command line: the paths you pass and the limit flags
 listed above.
 
 What this module does configure is where *other* modules are allowed to put
-their configuration. The schema constrains two paths, and the patterns are
-enforced rather than advisory:
+their configuration. The schema constrains two paths, and those two patterns are
+enforced rather than advisory. The example below is another module's `writes`
+block, not this one's:
 
 ```yaml
 writes:
@@ -330,6 +363,11 @@ writes:
   service_accounts: []
   directory_objects: []
 ```
+
+Only `config_dir` and `smb_conf_fragment` carry a pattern. The remaining keys
+are lists of free-form strings: the schema records what a module declares, and
+rejects a key it does not recognise, but it cannot tell whether the strings are
+sane. Reviewing them is still a human job.
 
 Configuration files a module ships must be marked as Debian conffiles, so that
 administrator edits survive an upgrade (contract 3.4).
@@ -374,25 +412,47 @@ manifests, and that is the design.
 ```bash
 git clone https://github.com/HardenSamba/hardensamba-modulekit.git
 cd hardensamba-modulekit
-pip install --user -e .
-pip install --user pytest mypy          # not declared as an extra
+sudo apt install python3-yaml python3-jsonschema python3-pytest mypy
 ```
 
-Run the tests and the two checks:
+`pytest` and `mypy` are not declared as a `pyproject.toml` extra. Every command
+below needs `PYTHONPATH=src`, because the package is under `src/` and is not
+installed; the `.venv` route in [Installation](#from-source-today) removes that
+prefix if you prefer.
+
+Run the tests and the checks:
 
 ```bash
-python3 -m pytest tests -q              # 9 passed
-mypy --strict src                       # contract 7.4
-modulekit validate .                    # PASS
-modulekit lint src                      # 0 violations
-modulekit lint src tests                # 1 violation, see below
+PYTHONPATH=src python3 -m pytest tests -q                 # 9 passed
+PYTHONPATH=src python3 -m modulekit.cli validate .        # PASS
+PYTHONPATH=src python3 -m modulekit.cli lint src          # 0 violations
+PYTHONPATH=src python3 -m modulekit.cli lint src tests    # 1 violation, see below
+mypy --strict src                                         # 5 errors, see below
 ```
 
-`modulekit lint src tests` currently reports one violation on its own test file:
+Two of those do not come out clean today, and both are left visible rather than
+suppressed.
+
+`modulekit lint src tests` reports one violation on its own test file:
 `tests/test_contract.py` holds nine test functions against a limit of five.
 Contract 8.1 carves out no exception for tests, so this is a real violation of
-the standard rather than a checker bug, and splitting that file is open work. It
-is left visible rather than suppressed.
+the standard rather than a checker bug, and splitting that file is open work.
+
+`mypy --strict src` reports five errors, against contract 7.4 and 8.5:
+
+```text
+src/modulekit/norms/headers.py:11: error: Returning Any from function declared to return "int"
+src/modulekit/norms/headers.py:12: error: Returning Any from function declared to return "int"
+src/modulekit/norms/headers.py:12: error: "AST" has no attribute "lineno"
+src/modulekit/norms/sizing.py:29: error: "AST" has no attribute "body"
+src/modulekit/norms/sizing.py:31: error: "AST" has no attribute "end_lineno"
+```
+
+The cause in every case is a parameter annotated `ast.AST` where the code needs
+the narrower `ast.stmt` or the function-definition node types. Narrowing those
+annotations is open work. Without `types-PyYAML` and `types-jsonschema`
+installed, mypy adds two `import-untyped` errors for `src/modulekit/manifest.py`
+on top of these five.
 
 ### Layout
 
@@ -403,9 +463,12 @@ is left visible rather than suppressed.
 | `src/modulekit/` | The CLI, the manifest loader and the non-schema contract checks. |
 | `src/modulekit/norms/` | The AST coding-standard checker, one rule family per file. |
 | `tests/` | Pytest suite. Runs on plain Debian, needs no domain. |
-| `docs/` | Empty. The packaging convention and the licensing policy are due here. |
 | `MODULE.yaml` | This module's own manifest. It validates itself. |
 | `MODULE.yaml.example` | Fully commented example manifest to copy. |
+
+Contract 13 also lists `docs/`, `debian/`, `install.sh` and
+`.github/workflows/`. None of them is in this repository. The packaging
+convention and the licensing policy are due in `docs/` when it is created.
 
 `src/modulekit/norms/` is split by rule family rather than by convenience:
 `sizing.py` counts and measures, `nesting.py` computes depth, `headers.py`
@@ -448,9 +511,11 @@ Three rules surprise people, so they are worth stating up front:
   function is doing more than one thing, and the moment the sixth is added is
   the cheapest moment to say what the file is for.
 
-Complete typing, with `mypy --strict` passing (8.5). No `import *`, no bare
-`except:`, no mutable default argument (8.8). Vendored code is exempt but must
-be named in `--exclude` (8.9).
+Complete typing, with `mypy --strict` passing (8.5). This repository does not
+meet that rule yet, with five open errors listed in
+[Development](#development); a change must not add to them. No `import *`, no
+bare `except:`, no mutable default argument (8.8). Vendored code is exempt but
+must be named in `--exclude` (8.9).
 
 Everything is in English: code, identifiers, comments, documentation, commit
 messages and issues (contract section 9). Contributions must be grounded in
@@ -461,8 +526,15 @@ part of that rule.
 Before opening a pull request:
 
 ```bash
-python3 -m pytest tests -q && mypy --strict src && modulekit validate . && modulekit lint src
+PYTHONPATH=src python3 -m pytest tests -q \
+  && PYTHONPATH=src python3 -m modulekit.cli validate . \
+  && PYTHONPATH=src python3 -m modulekit.cli lint src
+mypy --strict src
 ```
+
+The first three must pass. `mypy --strict src` is run separately because it does
+not pass today; compare its output against the five errors listed in
+[Development](#development) and make sure your change adds none.
 
 A change to `CONTRACT.md` that alters what modules must do is a major version
 change under contract 11.1, because it is a change to the interface between
