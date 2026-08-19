@@ -38,7 +38,6 @@ What is not there yet, stated plainly:
 | `docs/` | Not in the repository at all. See [Layout](#layout). |
 | `LICENSE` | The licence is undecided. See [Licence](#licence). |
 | `modulekit ports` | The port registry is planned, not implemented. |
-| `mypy --strict` conformance | Five errors, listed in [Development](#development). |
 | Built-package write checking | Contract rule 2.3 is stated but only partly enforced. |
 
 **Neither check runs in CI any more.** The `contract` job that ran `modulekit
@@ -64,21 +63,15 @@ to `main` and on every pull request, which installs a toolchain in a
 `debian:stable` container and then runs `mypy --strict src` and the pytest
 suite. It runs neither `modulekit validate` nor `modulekit lint`, so it says
 nothing about the contract or the coding standard, not even for this repository.
-It installs `python3`, `python3-pytest` and `mypy`, but neither `python3-yaml`
-nor `python3-jsonschema`, which `src/modulekit/manifest.py` and the test suite
-import. The type step does not need them, because `pyproject.toml` marks both
-modules `ignore_missing_imports`; the test step does, and adding them to the
-install line is open work.
+It installs `python3-yaml` and `python3-jsonschema` alongside `python3`,
+`python3-pytest` and `mypy`, because `src/modulekit/manifest.py` and the test
+suite import both. The type step does not need them, since `pyproject.toml`
+marks the two modules `ignore_missing_imports`; the test step does, and until
+they were added, collection was interrupted on `import yaml` and no test in
+this repository had ever run.
 
-Two of those rows describe the module failing its own contract, so they are
+One of those rows describes the module failing its own contract, so it is
 worth stating in full rather than leaving in a table.
-
-**`mypy --strict src` does not pass.** Contract 7.4 and 8.5 require it. It
-currently reports five errors in `src/modulekit/norms/headers.py` and
-`src/modulekit/norms/sizing.py`, all from reading `lineno`, `body` and
-`end_lineno` off a bare `ast.AST`, which typeshed does not declare them on. The
-errors are real typing gaps rather than missing stubs, and they remain after
-`types-PyYAML` and `types-jsonschema` are installed.
 
 **Rule 2.3 is only partly enforced.** `modulekit validate` checks that the
 `writes` block is well formed, and that `config_dir` and `smb_conf_fragment`
@@ -473,32 +466,31 @@ PYTHONPATH=src python3 -m pytest tests -q                 # 9 passed
 PYTHONPATH=src python3 -m modulekit.cli validate .        # PASS
 PYTHONPATH=src python3 -m modulekit.cli lint src          # 0 violations
 PYTHONPATH=src python3 -m modulekit.cli lint src tests    # 1 violation, see below
-mypy --strict src                                         # 5 errors, see below
+mypy --strict src                                         # clean
 ```
 
-Two of those do not come out clean today, and both are left visible rather than
+One of those does not come out clean today, and it is left visible rather than
 suppressed.
 
 `modulekit lint src tests` reports one violation on its own test file:
 `tests/test_contract.py` holds nine test functions against a limit of five.
-Contract 8.1 carves out no exception for tests, so this is a real violation of
-the standard rather than a checker bug, and splitting that file is open work.
+Contract 8.10 exempts test files from the per-file class and function counts of
+8.1, so the violation is a gap in the checker and not in the file: nothing in
+`modulekit.norms` recognises a test file, and the exemption is applied by hand
+today by passing `--max-functions 50 --max-classes 5` when the checker is
+pointed at `tests/`. Teaching it 8.10 is open work.
 
-`mypy --strict src` reports five errors, against contract 7.4 and 8.5:
+`mypy --strict src` passes, against contract 7.4 and 8.5:
 
 ```text
-src/modulekit/norms/headers.py:11: error: Returning Any from function declared to return "int"
-src/modulekit/norms/headers.py:12: error: Returning Any from function declared to return "int"
-src/modulekit/norms/headers.py:12: error: "AST" has no attribute "lineno"
-src/modulekit/norms/sizing.py:29: error: "AST" has no attribute "body"
-src/modulekit/norms/sizing.py:31: error: "AST" has no attribute "end_lineno"
+Success: no issues found in 12 source files
 ```
 
-The cause in every case is a parameter annotated `ast.AST` where the code needs
-the narrower `ast.stmt` or the function-definition node types. Narrowing those
-annotations is open work. Without `types-PyYAML` and `types-jsonschema`
-installed, mypy adds two `import-untyped` errors for `src/modulekit/manifest.py`
-on top of these five.
+It reported five errors until commit 90672e1, all from reading `lineno`, `body`
+and `end_lineno` off a bare `ast.AST`, which typeshed does not declare them on.
+`types-PyYAML` and `types-jsonschema` are still not installed, and are still not
+needed: `pyproject.toml` marks `yaml` and `jsonschema` `ignore_missing_imports`,
+so mypy neither checks those two imports nor complains about them.
 
 ### Layout
 
