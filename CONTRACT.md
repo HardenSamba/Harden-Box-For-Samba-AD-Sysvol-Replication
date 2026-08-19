@@ -162,6 +162,12 @@ snake_case, PascalCase and UPPER_CASE by kind.
 **8.9** Vendored third-party code is exempt and must be listed in the exclusion
 argument passed to the linter, never silently skipped.
 
+**8.10** Test files are exempt from the per-file class and function counts of
+8.1: a test file is a list of small independent functions, and capping them at
+five would push tests into fewer, larger and less readable cases. Every other
+rule, including the header comment, the twenty line limit, the nesting limit and
+the line length, applies to tests unchanged.
+
 ### Why these limits
 
 They are unusual, and deliberately so. A twenty-line function with two levels

@@ -21,7 +21,10 @@ jobs:
       - name: Validate the module contract
         run: PYTHONPATH=/tmp/modulekit/src python3 -m modulekit.cli validate .
       - name: Check the coding standard
-        run: PYTHONPATH=/tmp/modulekit/src python3 -m modulekit.cli lint src tests
+        run: PYTHONPATH=/tmp/modulekit/src python3 -m modulekit.cli lint src
+      - name: Check the coding standard in tests
+        run: |
+          PYTHONPATH=/tmp/modulekit/src python3 -m modulekit.norms tests             --require-headers --max-functions 50 --max-classes 5
 
   test:
     runs-on: ubuntu-latest
