@@ -1,0 +1,110 @@
+name: module-ci
+
+on:
+  workflow_call:
+    inputs:
+      apt-packages:
+        description: >-
+          Extra Debian packages the module needs, space separated. For runtime
+          dependencies that cannot come from PyPI, such as python3-samba.
+        type: string
+        required: false
+        default: ""
+      run-package:
+        description: >-
+          Build the Debian package with dpkg-buildpackage. Leave false until the
+          module has a debian/ directory that builds.
+        type: boolean
+        required: false
+        default: false
+      modulekit-ref:
+        description: >-
+          Ref of HardenSamba/hardensamba-modulekit holding the contract to check
+          against. Defaults to main; pin it to freeze a module's standard.
+        type: string
+        required: false
+        default: main
+    secrets:
+      MODULEKIT_TOKEN:
+        description: >-
+          A token that can read HardenSamba/hardensamba-modulekit. Required for
+          as long as that repository is private, because a called workflow runs
+          with the calling repository's GITHUB_TOKEN, which cannot read it.
+        required: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates python3 python3-yaml python3-jsonschema
+      - name: Record the distribution
+        run: cat /etc/os-release
+      - name: Check out the module
+        uses: actions/checkout@v4
+        with:
+          path: ${{ github.event.repository.name }}
+      - name: Check out the contract validator
+        uses: actions/checkout@v4
+        with:
+          repository: HardenSamba/hardensamba-modulekit
+          ref: ${{ inputs.modulekit-ref }}
+          path: modulekit
+          token: ${{ secrets.MODULEKIT_TOKEN || github.token }}
+      - name: Contract
+        working-directory: ${{ github.event.repository.name }}
+        run: PYTHONPATH="$GITHUB_WORKSPACE/modulekit/src" python3 -m modulekit.cli validate .
+      - name: Coding standard
+        working-directory: ${{ github.event.repository.name }}
+        run: PYTHONPATH="$GITHUB_WORKSPACE/modulekit/src" python3 -m modulekit.cli lint src
+      - name: Coding standard, tests
+        working-directory: ${{ github.event.repository.name }}
+        run: |
+          PYTHONPATH="$GITHUB_WORKSPACE/modulekit/src" python3 -m modulekit.norms tests \
+            --require-headers --max-functions 50 --max-classes 5
+
+  typecheck:
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates python3 mypy ${{ inputs.apt-packages }}
+      - name: Record the distribution
+        run: cat /etc/os-release
+      - uses: actions/checkout@v4
+      - name: Types
+        run: mypy --strict src
+
+  test:
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates python3 python3-pytest ${{ inputs.apt-packages }}
+      - name: Record the distribution
+        run: cat /etc/os-release
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: PYTHONPATH=src python3 -m pytest tests -q
+
+  package:
+    if: ${{ inputs.run-package }}
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates build-essential debhelper dh-python python3-all python3-setuptools ${{ inputs.apt-packages }}
+      - name: Record the distribution
+        run: cat /etc/os-release
+      - uses: actions/checkout@v4
+      - name: Build
+        run: dpkg-buildpackage -us -uc -b
