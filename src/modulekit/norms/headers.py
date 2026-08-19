@@ -1,12 +1,12 @@
 import ast
 from typing import List
 
-from .kinds import SCOPE_TYPES
+from .kinds import SCOPE_TYPES, Definition
 
 
 # Returns the first source line of a def/class, counting any decorators.
-def _header_anchor(node: ast.AST) -> int:
-    decorators = getattr(node, "decorator_list", [])
+def _header_anchor(node: Definition) -> int:
+    decorators = node.decorator_list
     if decorators:
         return min(dec.lineno for dec in decorators)
     return node.lineno

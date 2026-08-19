@@ -3,7 +3,7 @@ import tokenize
 from pathlib import Path
 from typing import List, Tuple
 
-from .kinds import DEF_TYPES
+from .kinds import DEF_TYPES, Definition
 
 
 # Counts the classes and functions in a parsed module.
@@ -14,8 +14,8 @@ def count_nodes(tree: ast.AST) -> Tuple[int, int]:
 
 
 # Tells whether a def/class node opens with a string docstring.
-def _has_docstring(node: ast.AST) -> bool:
-    body = getattr(node, "body", [])
+def _has_docstring(node: Definition) -> bool:
+    body = node.body
     if not body:
         return False
     first = body[0]
@@ -25,7 +25,7 @@ def _has_docstring(node: ast.AST) -> bool:
 
 
 # Counts a function's body lines, excluding blanks, comments and docstring.
-def func_length(node: ast.AST, lines: List[str]) -> int:
+def func_length(node: Definition, lines: List[str]) -> int:
     body = node.body
     start = body[0].lineno
     end = node.end_lineno or start
@@ -45,11 +45,3 @@ def long_lines(lines: List[str], limit: int) -> List[int]:
         return []
     return [i + 1 for i, ln in enumerate(lines)
             if len(ln.rstrip()) > limit]
-
-
-# Lists 1-based line numbers of `#` comments past the first line.
-def comment_lines(path: Path) -> List[int]:
-    with tokenize.open(str(path)) as handle:
-        toks = list(tokenize.generate_tokens(handle.readline))
-    return [t.start[0] for t in toks
-            if t.type == tokenize.COMMENT and t.start[0] > 1]

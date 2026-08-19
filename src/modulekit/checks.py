@@ -17,7 +17,7 @@ SCANNED_SUFFIXES = frozenset(
     (".py", ".md", ".txt", ".yaml", ".yml", ".toml", ".cfg", ".sh", ".ps1")
 )
 
-# Markers revealing a forbidden provenance (contract 9.3).
+# Markers revealing a forbidden provenance (contract 10.3).
 PROVENANCE_PATTERNS = (
     r"ilspy|dnspy|dotpeek|reflector",
     r"decompil|disassembl|reverse[ -]?engineer",
@@ -33,7 +33,7 @@ def check_no_aggregator_dependency(manifest: dict[str, Any]) -> list[str]:
     return []
 
 
-# Verifies the repository layout required by contract 12.
+# Verifies the repository layout required by contract 13.
 def check_layout(module_dir: Path) -> list[str]:
     problems = [f"missing required file: {name}"
                 for name in REQUIRED_FILES if not (module_dir / name).is_file()]
@@ -58,7 +58,7 @@ def check_name_consistency(module_dir: Path, manifest: dict[str, Any]) -> list[s
     return problems
 
 
-# Flags provenance markers forbidden by contract 9.3.
+# Flags provenance markers forbidden by contract 10.3.
 def check_provenance(module_dir: Path) -> list[str]:
     problems: list[str] = []
     for path in sorted(module_dir.rglob("*")):
@@ -69,7 +69,7 @@ def check_provenance(module_dir: Path) -> list[str]:
             continue
         if any(re.search(pattern, text, re.I) for pattern in PROVENANCE_PATTERNS):
             problems.append(
-                f"{path.relative_to(module_dir)}: forbidden provenance marker (contract 9.3)")
+                f"{path.relative_to(module_dir)}: forbidden provenance marker (contract 10.3)")
     return problems
 
 
