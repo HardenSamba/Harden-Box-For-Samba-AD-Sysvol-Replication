@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from modulekit import checks, manifest
+from modulekit import checks, manifest, writes
 
 EXIT_CODES = """exit codes:
   0  the checks ran and found nothing to report
@@ -24,6 +24,9 @@ def _problems(module_dir: Path, data: dict[str, Any]) -> list[str]:
     problems += checks.check_layout(module_dir)
     problems += checks.check_name_consistency(module_dir, data)
     problems += checks.check_provenance(module_dir)
+    problems += writes.check_config_dir(data)
+    problems += writes.check_smb_fragment(data)
+    problems += writes.check_declared_paths(data)
     return problems
 
 

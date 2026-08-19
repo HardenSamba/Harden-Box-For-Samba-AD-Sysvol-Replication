@@ -38,7 +38,7 @@ What is not there yet, stated plainly:
 | `docs/` | Not in the repository at all. See [Layout](#layout). |
 | `LICENSE` | The licence is undecided. See [Licence](#licence). |
 | `modulekit ports` | The port registry is planned, not implemented. |
-| Built-package write checking | Contract rule 2.3 is stated but only partly enforced. |
+| Built-package write checking | Contract 2.3 is checked against the manifest only. Nothing reads the source or the package. See [docs/writes.md](docs/writes.md). |
 
 **Neither check runs in CI any more.** The `contract` job that ran `modulekit
 validate` and `modulekit lint` has been removed from the workflow of every
@@ -73,14 +73,19 @@ this repository had ever run.
 One of those rows describes the module failing its own contract, so it is
 worth stating in full rather than leaving in a table.
 
-**Rule 2.3 is only partly enforced.** `modulekit validate` checks that the
-`writes` block is well formed, and that `config_dir` and `smb_conf_fragment`
-match the path shapes contract 3.2 and 3.3 permit. The other keys (`paths`,
-`dns_records`, `firewall_rules`, `service_accounts`, `directory_objects`) are
-free-form strings that the schema does not constrain at all. Nothing opens a
-built `.deb` and compares its file list against the block either, so a module
-that declares one thing and installs another still passes today. Making that
-check real is the next substantial piece of work.
+**Rule 2.3 is enforced against the manifest and against nothing else.**
+`modulekit validate` now checks that `config_dir` is the module's own
+`/etc/hardensamba/<module-name>/`, that `smb_conf_fragment` carries the module's
+own name, and that no `writes.paths` entry reaches into `/etc/samba/smb.conf` or
+into another module's configuration directory. Those compare one manifest field
+against another, which is all a schema could never do.
+
+What none of them does is look at the module. Nothing reads the source, nothing
+opens a built `.deb`, and nothing watches the module run, so a manifest can be
+internally perfect and describe a module that writes somewhere else entirely.
+The three real cases that passed validation while this was written, the choice
+of remedy, and what a package file list will still not see, are in
+[docs/writes.md](docs/writes.md).
 
 ## What it does
 
@@ -551,6 +556,7 @@ so mypy neither checks those two imports nor complains about them.
 | `schema/` | `module.schema.json`, the machine-readable manifest definition. |
 | `src/modulekit/` | The CLI, the manifest loader and the non-schema contract checks. |
 | `src/modulekit/norms/` | The AST coding-standard checker, one rule family per file. |
+| `src/modulekit/writes.py` | Contract 3.1 to 3.3: the ground a module may declare. See [docs/writes.md](docs/writes.md). |
 | `tests/` | Pytest suite. Runs on plain Debian, needs no domain. |
 | `.github/workflows/` | `ci.yml`, one `test` job: types and the pytest suite. |
 | `MODULE.yaml` | This module's own manifest. It validates itself. |
