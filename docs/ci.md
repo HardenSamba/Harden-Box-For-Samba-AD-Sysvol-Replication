@@ -75,6 +75,13 @@ this workflow on the day they have a `src/` to check.
 not installable from PyPI, and because a module that shells out to `samba-tool`
 needs `samba-common-bin` at test time while most modules do not.
 
+It restates what the module already declares in `MODULE.yaml` under
+`requires.debian_packages`, and the two can drift. Reading the manifest and
+installing from it would remove that, and is worth doing once something parses
+the manifest inside the workflow; #3 will need to. Until then the caller states
+it twice, and this repository is the first example: its own tests import `yaml`,
+so its `ci.yml` passes `apt-packages: python3-yaml python3-jsonschema`.
+
 `run-package` defaults to `false`, so a module with no `debian/` never opts in.
 When a module sets it to `true` and has no `debian/`, the job fails rather than
 skipping: the caller asked for a package build, and silently not doing one is

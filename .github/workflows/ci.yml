@@ -8,3 +8,5 @@ on:
 jobs:
   module:
     uses: ./.github/workflows/module-ci.yml
+    with:
+      apt-packages: python3-yaml python3-jsonschema
