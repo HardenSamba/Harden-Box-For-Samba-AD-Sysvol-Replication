@@ -26,6 +26,7 @@ What exists and runs today:
 - `schema/module.schema.json`, a Draft 2020-12 schema for `MODULE.yaml`.
 - `modulekit validate`, `modulekit lint` and `modulekit manifest`.
 - A pytest suite of nine tests covering the schema and the non-schema checks.
+- `.github/workflows/ci.yml`, a single job running the types and that suite.
 
 What is not there yet, stated plainly:
 
@@ -33,12 +34,41 @@ What is not there yet, stated plainly:
 |---|---|
 | `debian/` packaging | No `.deb`, so no APT install. Source only. |
 | `install.sh` | Contract 13 lists one. There is none, so installation is manual. |
-| `.github/workflows/` | This repository has no CI of its own. |
+| Contract and lint checks in CI | No workflow in the organisation runs `modulekit`. The contract and the coding standard are checked locally only. |
 | `docs/` | Not in the repository at all. See [Layout](#layout). |
 | `LICENSE` | The licence is undecided. See [Licence](#licence). |
 | `modulekit ports` | The port registry is planned, not implemented. |
 | `mypy --strict` conformance | Five errors, listed in [Development](#development). |
 | Built-package write checking | Contract rule 2.3 is stated but only partly enforced. |
+
+**Neither check runs in CI any more.** The `contract` job that ran `modulekit
+validate` and `modulekit lint` has been removed from the workflow of every
+repository in the organisation, so nothing on GitHub checks the contract or the
+coding standard in any module. It was removed rather than repaired: this
+repository is private, a workflow's `GITHUB_TOKEN` is scoped to the repository
+it runs in, and the job fetched the validator with an anonymous `git clone`,
+which failed on every run with `could not read Username for
+'https://github.com'`. What is left is local: the `check-standard` skill in
+`.claude/skills/` and the `code-style-auditor` agent in `.claude/agents/` of
+each module, run by hand on a developer's machine. Nothing was gated on the job
+even while it existed, either. The organisation is on the free plan, where a
+private repository can have neither branch protection nor required status
+checks, and the API refuses them with 403 `Upgrade to GitHub Pro or make this
+repository public`. No check has ever blocked a merge here. The removal is
+tracked in
+[HardenSamba/hardensamba#5](https://github.com/HardenSamba/hardensamba/issues/5).
+
+**The workflow that remains covers types and tests only.** This repository does
+have `.github/workflows/ci.yml`, but it holds a single `test` job, run on push
+to `main` and on every pull request, which installs a toolchain in a
+`debian:stable` container and then runs `mypy --strict src` and the pytest
+suite. It runs neither `modulekit validate` nor `modulekit lint`, so it says
+nothing about the contract or the coding standard, not even for this repository.
+It installs `python3`, `python3-pytest` and `mypy`, but neither `python3-yaml`
+nor `python3-jsonschema`, which `src/modulekit/manifest.py` and the test suite
+import. The type step does not need them, because `pyproject.toml` marks both
+modules `ignore_missing_imports`; the test step does, and adding them to the
+install line is open work.
 
 Two of those rows describe the module failing its own contract, so they are
 worth stating in full rather than leaving in a table.
@@ -143,9 +173,11 @@ the Draft 2020-12 schema. Both must come from Debian stable rather than `pip`,
 per contract 7.2. There are no other runtime dependencies.
 
 **Where it installs.** `installs_on: [domain-controller, member-server,
-workstation]`. In practice it belongs on a developer workstation and in CI,
-because it is a build-time tool, but it is deliberately installable anywhere so
-that an operator can inspect a manifest on the machine it describes.
+workstation]`. In practice it runs on a developer workstation. It is a
+build-time tool, and no pipeline in the organisation runs it today, for the
+reason given in [From CI, without installing](#from-ci-without-installing). It
+is deliberately installable anywhere so that an operator can inspect a manifest
+on the machine it describes.
 
 ## Installation
 
@@ -201,8 +233,18 @@ install, or `PYTHONPATH`, and keep the tree intact.
 
 ### From CI, without installing
 
-This is how the other modules call it. Clone it into a temporary directory and
-point `PYTHONPATH` at `src/`:
+No module does this today. The `contract` job that ran these commands has been
+removed from every workflow in the organisation, because the clone below is
+anonymous and this repository is private: a workflow's `GITHUB_TOKEN` is scoped
+to the repository it runs in, so the clone had no credentials, and the job died
+on it with `could not read Username for 'https://github.com'` before it
+validated or linted anything.
+
+The commands themselves are still correct, and are kept here for whoever
+restores the job with a credential that can read a private repository: a deploy
+key, a fine-grained token, or a GitHub App installation token, given to the
+clone rather than assumed. Clone into a temporary directory and point
+`PYTHONPATH` at `src/`:
 
 ```bash
 git clone --depth 1 https://github.com/HardenSamba/hardensamba-modulekit /tmp/mk
@@ -213,8 +255,10 @@ PYTHONPATH=/tmp/mk/src python3 -m modulekit.cli lint src tests
 ## Usage
 
 Three subcommands: `validate`, `lint` and `manifest`. The first two exit
-non-zero on failure, which is the point: a failing `modulekit validate` should
-fail the module's CI.
+non-zero on failure, which is what makes them usable from a script. Nothing
+acts on that exit status automatically today: no workflow in the organisation
+runs either command, so a violation surfaces only when somebody, or a Claude
+agent on somebody's machine, runs the check.
 
 The examples below assume the `modulekit` command is on `PATH`. From a plain
 checkout it is not; use `PYTHONPATH=src python3 -m modulekit.cli` in its place,
@@ -380,11 +424,13 @@ itself against it.
 
 **What depends on it.** `hardensamba-roles` declares it explicitly
 (`strength: depends`, reason: it reads the module manifest format). Every other
-module depends on it at build time rather than in its manifest: the CI workflow
-of each repository clones this one and runs `modulekit validate .` before
-anything else. The Claude agents shipped into each module also invoke
-`modulekit validate` and `modulekit lint` rather than restating the rules, so
-that the rules cannot drift between repositories.
+module depends on it at build time rather than in its manifest, and that
+dependency is now an entirely local one. The workflow of each repository used to
+clone this one and run `modulekit validate .` before anything else; that job has
+been removed, and nothing replaced it. What still invokes `modulekit validate`
+and `modulekit lint` is the `check-standard` skill and the Claude agents shipped
+into each module, which call the tool rather than restating the rules, so that
+the rules cannot drift between repositories.
 
 **What it depends on.** Nothing in the ecosystem. Two Debian Python packages,
 and that is all.
@@ -463,12 +509,13 @@ on top of these five.
 | `src/modulekit/` | The CLI, the manifest loader and the non-schema contract checks. |
 | `src/modulekit/norms/` | The AST coding-standard checker, one rule family per file. |
 | `tests/` | Pytest suite. Runs on plain Debian, needs no domain. |
+| `.github/workflows/` | `ci.yml`, one `test` job: types and the pytest suite. |
 | `MODULE.yaml` | This module's own manifest. It validates itself. |
 | `MODULE.yaml.example` | Fully commented example manifest to copy. |
 
-Contract 13 also lists `docs/`, `debian/`, `install.sh` and
-`.github/workflows/`. None of them is in this repository. The packaging
-convention and the licensing policy are due in `docs/` when it is created.
+Contract 13 also lists `docs/`, `debian/` and `install.sh`. None of them is in
+this repository. The packaging convention and the licensing policy are due in
+`docs/` when it is created.
 
 `src/modulekit/norms/` is split by rule family rather than by convenience:
 `sizing.py` counts and measures, `nesting.py` computes depth, `headers.py`
@@ -495,9 +542,11 @@ Adding the same set to this repository is open work.
 ## Contributing
 
 The coding standard is [section 8 of the contract](CONTRACT.md#8-coding-standard)
-at <https://github.com/HardenSamba/hardensamba-modulekit>. It is enforced by
-`modulekit lint`, which fails a build rather than filing a comment. It is not a
-style preference, and it is not renegotiated per pull request.
+at <https://github.com/HardenSamba/hardensamba-modulekit>. It is checked by
+`modulekit lint`, which reports a violation and exits non-zero rather than
+filing a comment. No workflow runs it, here or in any other module, so that
+check happens on your machine before the pull request rather than on it. The
+standard is not a style preference, and it is not renegotiated per pull request.
 
 Three rules surprise people, so they are worth stating up front:
 
