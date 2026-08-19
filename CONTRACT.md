@@ -11,6 +11,7 @@ in RFC 2119.
 ---
 
 ## 1. Autonomy
+Autonomy
 
 **1.1** A module MUST install and run on a plain Debian system. Its test suite
 MUST pass in CI on plain Debian, never on a HardenSamba image. A module whose
@@ -31,6 +32,7 @@ contains only glue.
 ---
 
 ## 2. The manifest
+The manifest
 
 **2.1** Every module MUST carry a `MODULE.yaml` at its repository root,
 conforming to `schema/module.schema.json`.
@@ -46,6 +48,7 @@ silently destroying each other's configuration.
 ---
 
 ## 3. Configuration ownership
+Configuration ownership
 
 **3.1** `samba-dc-role` owns `/etc/samba/smb.conf`. No other module may edit it.
 
@@ -62,6 +65,7 @@ edits survive upgrades.
 ---
 
 ## 4. Services
+Services
 
 **4.1** systemd units MUST be named `<module-name>.service`, or
 `<module-name>-<function>.service` when a module ships several.
@@ -76,6 +80,7 @@ explicit administrator action, or the job of `hardensamba-roles`.
 ---
 
 ## 5. The process model
+The process model
 
 **5.1** `python3-samba` is **not thread-safe**. Any module holding Samba
 directory handles MUST use a multi-process model, never threads.
@@ -90,6 +95,7 @@ document the consequence for load-balanced deployments.
 ---
 
 ## 6. Directory schema
+Directory schema
 
 **6.1** A module MUST NOT invent Active Directory attributes, classes or OIDs.
 A Windows domain controller refuses to replicate with a partner whose schema
@@ -104,6 +110,7 @@ registered OID arc, be documented in the manifest, and be reviewed before merge.
 ---
 
 ## 7. Language and tooling
+Language and tooling
 
 **7.1** Python 3.11 or later. Modules SHOULD target the version in Debian
 stable.
@@ -123,58 +130,106 @@ PowerShell cmdlet surfaces, browser front-ends, and Windows-side test scripts.
 
 ---
 
-## 8. Language of the source
+## 8. Coding standard
+Coding standard
 
-**8.1** All code, identifiers, comments, documentation, commit messages and
+Enforced by `modulekit lint`, which fails a build rather than filing a comment.
+
+**8.1** One class maximum and five functions maximum per file. A file that needs
+more is doing more than one thing.
+
+**8.2** A function is twenty lines or fewer, blank lines excluded.
+
+**8.3** Nesting is two levels deep at most. A third level means the function
+should be split.
+
+**8.4** Lines are one hundred characters or fewer.
+
+**8.5** Complete typing. Every parameter, every return value and every
+non-trivial variable is annotated. `mypy --strict` passes.
+
+**8.6** Every class and every function is preceded by a comment block of one to
+three lines saying what it does, placed immediately above the `def` or `class`
+and above any decorator. It describes the role, not the mechanism. No other
+inline comment inside the body: the names and the types carry the detail. A
+module docstring is one line, and optional.
+
+**8.7** No mutable global state. Constants are UPPER_CASE. Names follow
+snake_case, PascalCase and UPPER_CASE by kind.
+
+**8.8** No `import *`, no bare `except:`, no mutable default argument.
+
+**8.9** Vendored third-party code is exempt and must be listed in the exclusion
+argument passed to the linter, never silently skipped.
+
+### Why these limits
+
+They are unusual, and deliberately so. A twenty-line function with two levels
+of nesting can be held in the head at once. The five-function limit forces the
+question "what is this file for" at the moment a sixth is added, which is the
+cheapest moment to answer it. The header comment exists because the reader of
+a directory service module is often not its author, and often reading it during
+an incident.
+
+---
+
+## 9. Language of the source
+Language of the source
+
+**9.1** All code, identifiers, comments, documentation, commit messages and
 issues MUST be in English.
 
 ---
 
-## 9. Provenance
+## 10. Provenance
+Provenance
 
-**9.1** Protocol work MUST be grounded in published specifications: Microsoft
+**10.1** Protocol work MUST be grounded in published specifications: Microsoft
 Open Specifications, RFCs and W3C recommendations.
 
-**9.2** Where a specification is silent, observed client behaviour MAY be used,
+**10.2** Where a specification is silent, observed client behaviour MAY be used,
 and the resulting conclusion MUST be labelled as an observation rather than a
 normative requirement.
 
-**9.3** Contributions MUST NOT derive from disassembled or otherwise obscure
+**10.3** Contributions MUST NOT derive from disassembled or otherwise obscure
 sources. Identifiers MUST NOT mirror the internal naming of any proprietary
 implementation.
 
 ---
 
-## 10. Versioning and release
+## 11. Versioning and release
+Versioning and release
 
-**10.1** Semantic versioning. The major version changes when the manifest
+**11.1** Semantic versioning. The major version changes when the manifest
 contract with other modules changes.
 
-**10.2** Every release MUST state the minimum Samba version it supports and the
+**11.2** Every release MUST state the minimum Samba version it supports and the
 Active Directory functional level it targets.
 
-**10.3** Packages are published to the ecosystem APT repository. A module MUST
+**11.3** Packages are published to the ecosystem APT repository. A module MUST
 remain installable from that repository without the ISO.
 
 ---
 
-## 11. Naming
+## 12. Naming
+Naming
 
-**11.1** Repository names are lowercase, words separated by hyphens:
+**12.1** Repository names are lowercase, words separated by hyphens:
 `samba-dc-role`, `gpo-agent-linux`. No capitals, no camel case, no underscores.
 The sole exception is `.github`, whose name is imposed by GitHub.
 
-**11.2** The repository name is the module name, and the module name is the
+**12.2** The repository name is the module name, and the module name is the
 Debian source package name. Choosing a repository name is therefore choosing a
 package name.
 
-**11.3** Modules that provide an Active Directory service are prefixed
+**12.3** Modules that provide an Active Directory service are prefixed
 `samba-`. Modules that belong to the platform itself are prefixed
 `hardensamba-`. Modules that run on client machines carry no prefix.
 
 ---
 
-## 12. Repository layout
+## 13. Repository layout
+Repository layout
 
 ```text
 debian/                 packaging - the reference installation method
@@ -187,7 +242,7 @@ docs/                   English
 README.md               states "Requires: a running Samba AD DC"
 ```
 
-**12.1** The README MUST state dependencies in terms of what is required, never
+**13.1** The README MUST state dependencies in terms of what is required, never
 in terms of HardenSamba.
 
 <!-- modulekit: allow-provenance-marker -->

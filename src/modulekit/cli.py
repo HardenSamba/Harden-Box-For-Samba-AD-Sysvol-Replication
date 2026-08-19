@@ -31,6 +31,13 @@ def validate(module_dir: Path) -> int:
     return 0
 
 
+# Runs the coding standard checker over the given paths.
+def lint(paths: list[str]) -> int:
+    from modulekit.norms.cli import main as norms_main
+
+    return norms_main(paths + ["--require-headers"])
+
+
 # Prints the manifest schema so a maintainer can read every field.
 def describe() -> int:
     with manifest.SCHEMA_PATH.open(encoding="utf-8") as handle:
@@ -46,9 +53,13 @@ def main(argv: list[str] | None = None) -> int:
     validate_cmd = sub.add_parser("validate", help="check a module against the contract")
     validate_cmd.add_argument("path", nargs="?", default=Path("."), type=Path)
     sub.add_parser("manifest", help="print the manifest schema")
+    lint_cmd = sub.add_parser("lint", help="check the coding standard")
+    lint_cmd.add_argument("paths", nargs="*", default=["src"])
     args = parser.parse_args(argv)
     if args.command == "validate":
         return validate(args.path)
+    if args.command == "lint":
+        return lint(args.paths)
     return describe()
 
 
