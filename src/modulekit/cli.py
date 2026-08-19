@@ -6,22 +6,39 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from modulekit import checks, manifest
 
+EXIT_CODES = """exit codes:
+  0  the checks ran and found nothing to report
+  1  the checks ran and the subject broke a rule
+  2  there was nothing to check: a path that does not exist, or a tree
+     that carries no MODULE.yaml and so is not a module at all"""
 
-# Runs every contract check against a module and prints a report.
-def validate(module_dir: Path) -> int:
-    try:
-        data = manifest.load(module_dir)
-    except (FileNotFoundError, ValueError) as exc:
-        print(f"FAIL  {exc}")
-        return 1
+
+# Collects every contract violation the checks can find in a loaded manifest.
+def _problems(module_dir: Path, data: dict[str, Any]) -> list[str]:
     problems = manifest.schema_errors(data)
     problems += checks.check_no_aggregator_dependency(data)
     problems += checks.check_layout(module_dir)
     problems += checks.check_name_consistency(module_dir, data)
     problems += checks.check_provenance(module_dir)
+    return problems
+
+
+# Runs every contract check against a module and prints a report: 2 when the
+# tree is not a module at all, 1 when it is one and breaks the contract.
+def validate(module_dir: Path) -> int:
+    try:
+        data = manifest.load(module_dir)
+    except FileNotFoundError as exc:
+        print(f"NOT A MODULE  {exc}, so nothing was validated")
+        return 2
+    except ValueError as exc:
+        print(f"FAIL  {exc}")
+        return 1
+    problems = _problems(module_dir, data)
     if problems:
         print(f"FAIL  {len(problems)} contract violation(s)")
         for problem in problems:
@@ -48,7 +65,8 @@ def describe() -> int:
 # Parses arguments and dispatches to a subcommand.
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="modulekit", description="HardenSamba module contract validator")
+        prog="modulekit", description="HardenSamba module contract validator",
+        epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     validate_cmd = sub.add_parser("validate", help="check a module against the contract")
     validate_cmd.add_argument("path", nargs="?", default=Path("."), type=Path)

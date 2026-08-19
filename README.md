@@ -253,6 +253,17 @@ acts on that exit status automatically today: no workflow in the organisation
 runs either command, so a violation surfaces only when somebody, or a Claude
 agent on somebody's machine, runs the check.
 
+| Exit | Meaning |
+|---|---|
+| 0 | The checks ran and found nothing to report. |
+| 1 | The checks ran and the subject broke a rule. |
+| 2 | There was nothing to check: a path that is not there, or a tree carrying no `MODULE.yaml`. |
+
+Status 2 exists so that a pass cannot be earned by inspecting nothing.
+`modulekit lint src` in a repository with no `src/` used to print
+`0 violation(s) across 0 file(s)` and exit 0, and four repositories in the
+organisation held a gate obtained that way.
+
 The examples below assume the `modulekit` command is on `PATH`. From a plain
 checkout it is not; use `PYTHONPATH=src python3 -m modulekit.cli` in its place,
 as in [From CI, without installing](#from-ci-without-installing).
@@ -280,6 +291,21 @@ Schema violations are reported with the path into the manifest, so a bad
 dependency strength reads as `requires.modules.0.strength: ...` and points at
 the exact element rather than at the file.
 
+A tree carrying no `MODULE.yaml` is not a module, which is a different answer
+from a module that fails the contract, and carries exit status 2:
+
+```bash
+$ modulekit validate docs
+NOT A MODULE  no MODULE.yaml at the root of docs, so nothing was validated
+
+$ modulekit validate nowhere
+NOT A MODULE  nowhere is not a directory, so nothing was validated
+```
+
+That distinction matters for the trees in this organisation that are not
+modules and are not meant to be. A laboratory or an upstream import should not
+produce a `FAIL` that every reviewer then explains away by hand.
+
 ### lint
 
 Checks Python sources against the coding standard in contract section 8. The
@@ -296,9 +322,10 @@ Violations carry the file, the line and the rule that was broken:
 
 ```bash
 $ modulekit lint src tests
+tests/test_cli.py:1: 7 functions (max 5)
 tests/test_contract.py:1: 9 functions (max 5)
 
-1 violation(s) across 13 file(s).
+2 violation(s) across 14 file(s).
 ```
 
 ```bash
@@ -308,6 +335,30 @@ badsrc/thing.py:1: missing '#' header block before def/class
 
 2 violation(s) across 1 file(s).
 ```
+
+A path that is not there fails the run rather than passing it, so a typo in a
+CI invocation cannot be read as a clean result:
+
+```bash
+$ modulekit lint src            # run in a repository that has no src/
+src: no such file or directory
+
+NOT CHECKED: 1 of the given path(s) do not exist. Inspected 0 file(s), found 0 violation(s).
+```
+
+A directory that is there and holds no Python is a different situation, and
+says so rather than printing a count that reads as a pass:
+
+```bash
+$ python3 -m modulekit.norms tests --require-headers --max-functions 50 --max-classes 5
+
+NOT CHECKED: inspected 0 files, so nothing was checked.
+```
+
+Both forms print `NOT CHECKED` because the sentence a reviewer pastes into a
+pull request is the thing that has to be unambiguous. The first exits 2, the
+second exits 0: an empty directory is a plausible early state for a module,
+while a path that is not there is a mistake in the invocation.
 
 The checker is also reachable directly, which is the form to use when you need
 the flags:
