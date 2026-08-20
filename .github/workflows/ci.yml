@@ -6,16 +6,7 @@ on:
   pull_request:
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    container: debian:stable
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install tooling
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends python3 python3-pytest mypy python3-yaml python3-jsonschema ca-certificates
-      - name: Types
-        run: mypy --strict src
-      - name: Tests
-        run: PYTHONPATH=src python3 -m pytest tests -q
+  module:
+    uses: ./.github/workflows/module-ci.yml
+    with:
+      apt-packages: python3-yaml python3-jsonschema

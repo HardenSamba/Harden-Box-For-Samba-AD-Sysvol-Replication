@@ -26,7 +26,8 @@ What exists and runs today:
 - `schema/module.schema.json`, a Draft 2020-12 schema for `MODULE.yaml`.
 - `modulekit validate`, `modulekit lint` and `modulekit manifest`.
 - A pytest suite of nine tests covering the schema and the non-schema checks.
-- `.github/workflows/ci.yml`, a single job running the types and that suite.
+- `.github/workflows/module-ci.yml`, the reusable workflow every module is
+  meant to call, and `ci.yml`, this repository's own call of it.
 
 What is not there yet, stated plainly:
 
@@ -34,8 +35,8 @@ What is not there yet, stated plainly:
 |---|---|
 | `debian/` packaging | No `.deb`, so no APT install. Source only. |
 | `install.sh` | Contract 13 lists one. There is none, so installation is manual. |
-| Contract and lint checks in CI | No workflow in the organisation runs `modulekit`. The contract and the coding standard are checked locally only. |
-| `docs/` | Not in the repository at all. See [Layout](#layout). |
+| Contract and lint checks in other repositories | `module-ci.yml` runs them and this repository calls it, but no other repository can reach it yet. See [docs/ci.md](docs/ci.md). |
+| `docs/` beyond CI | Holds `ci.md` only. The packaging convention and the licence policy are still due there. |
 | `LICENSE` | The licence is undecided. See [Licence](#licence). |
 | `modulekit ports` | The port registry is planned, not implemented. |
 | Built-package write checking | Contract 2.3 is checked against the manifest only. Nothing reads the source or the package. See [docs/writes.md](docs/writes.md). |
@@ -57,18 +58,21 @@ repository public`. No check has ever blocked a merge here. The removal is
 tracked in
 [HardenSamba/hardensamba#5](https://github.com/HardenSamba/hardensamba/issues/5).
 
-**The workflow that remains covers types and tests only.** This repository does
-have `.github/workflows/ci.yml`, but it holds a single `test` job, run on push
-to `main` and on every pull request, which installs a toolchain in a
-`debian:stable` container and then runs `mypy --strict src` and the pytest
-suite. It runs neither `modulekit validate` nor `modulekit lint`, so it says
-nothing about the contract or the coding standard, not even for this repository.
-It installs `python3-yaml` and `python3-jsonschema` alongside `python3`,
-`python3-pytest` and `mypy`, because `src/modulekit/manifest.py` and the test
-suite import both. The type step does not need them, since `pyproject.toml`
-marks the two modules `ignore_missing_imports`; the test step does, and until
-they were added, collection was interrupted on `import yaml` and no test in
-this repository had ever run.
+**This repository is now checked by the workflow it publishes.**
+`.github/workflows/module-ci.yml` is the reusable workflow described in
+[docs/ci.md](docs/ci.md): four jobs in a `debian:stable` container, running
+`modulekit validate`, `modulekit lint`, `mypy --strict` and `pytest`, with no
+construct that swallows a failure. `.github/workflows/ci.yml` is nine lines and
+calls it, so the contract and the coding standard are enforced here on every
+push and every pull request.
+
+**No other repository can call it yet, and that is the whole of the remaining
+problem.** A private repository's workflows are not callable by default —
+`gh api repos/HardenSamba/hardensamba-modulekit/actions/permissions/access`
+answers `{"access_level":"none"}` — and even once that is changed, a called
+workflow runs with the *calling* repository's `GITHUB_TOKEN`, which cannot read
+this one. The three routes out, and the reason making this repository public is
+the cheapest, are set out in [docs/ci.md](docs/ci.md#the-access-problem-which-this-workflow-does-not-solve).
 
 One of those rows describes the module failing its own contract, so it is
 worth stating in full rather than leaving in a table.
@@ -558,13 +562,14 @@ so mypy neither checks those two imports nor complains about them.
 | `src/modulekit/norms/` | The AST coding-standard checker, one rule family per file. |
 | `src/modulekit/writes.py` | Contract 3.1 to 3.3: the ground a module may declare. See [docs/writes.md](docs/writes.md). |
 | `tests/` | Pytest suite. Runs on plain Debian, needs no domain. |
-| `.github/workflows/` | `ci.yml`, one `test` job: types and the pytest suite. |
+| `.github/workflows/` | `module-ci.yml`, the reusable workflow modules call; `ci.yml`, this repository's call of it. |
+| `docs/` | English documentation. `ci.md` today. |
 | `MODULE.yaml` | This module's own manifest. It validates itself. |
 | `MODULE.yaml.example` | Fully commented example manifest to copy. |
 
-Contract 13 also lists `docs/`, `debian/` and `install.sh`. None of them is in
-this repository. The packaging convention and the licensing policy are due in
-`docs/` when it is created.
+Contract 13 also lists `debian/` and `install.sh`. Neither is in this
+repository. The packaging convention and the licensing policy are due in
+`docs/`, which now exists and holds `ci.md`.
 
 `src/modulekit/norms/` is split by rule family rather than by convenience:
 `sizing.py` counts and measures, `nesting.py` computes depth, `headers.py`
