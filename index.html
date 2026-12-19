@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>samba-sysvol-pull — SYSVOL replication for Samba AD domain controllers</title>
+<meta name="description" content="Copies SYSVOL to every Samba AD domain controller with its NT and POSIX permissions, from the PDC emulator holder, whether it runs Samba or Windows Server.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h9' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">HardenSamba module</p>
+    <h1>samba-sysvol-pull</h1>
+    <p class="lede">Copies SYSVOL to every Samba Active Directory domain controller, with its
+      NT and POSIX permissions, from the PDC emulator holder — whether it runs Samba or
+      Windows Server.</p>
+    <ul class="facts">
+      <li>Version 0.1.0</li>
+      <li>Debian 13</li>
+      <li>Samba 4.22 or later</li>
+      <li>Debian package</li>
+    </ul>
+    <p class="actions">
+      <a class="button primary" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/tag/v0.1.0">Download 0.1.0</a>
+      <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/blob/main/docs/deployment.md">Deployment guide</a>
+      <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication">Source</a>
+    </p>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <div class="wrap">
+    <a href="#why">Why</a>
+    <a href="#how">How it works</a>
+    <a href="#guards">Guards</a>
+    <a href="#install">Install</a>
+    <a href="#deploy">Deploy</a>
+    <a href="#configure">Configure</a>
+    <a href="#operate">Operate</a>
+    <a href="#status">Status</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<section id="why">
+  <h2>Why</h2>
+  <p>Active Directory replication carries the directory, not the SYSVOL share. Windows
+    domain controllers replicate SYSVOL with DFS-R; Samba has none, so Group Policy files
+    and logon scripts drift apart between controllers.</p>
+  <p>Copying the files is not enough. Samba stores the permissions of every SYSVOL file
+    twice:</p>
+  <div class="cards two">
+    <div class="card">
+      <h3>The NT security descriptor</h3>
+      <p>In the <code>security.NTACL</code> extended attribute. The same on every controller.</p>
+    </div>
+    <div class="card">
+      <h3>A POSIX owner, group and ACL</h3>
+      <p>Derived from it, with numeric identifiers taken from each controller's own
+        <code>idmap.ldb</code> — which differ from one controller to the next.</p>
+    </div>
+  </div>
+  <p>samba-sysvol-pull keeps both right: it copies POSIX identifiers as they are only from
+    the controller every other one follows for identifiers, and otherwise rewrites each
+    descriptor through Samba itself.</p>
+</section>
+
+<section id="how">
+  <h2>How it works</h2>
+  <p>Files always originate on the holder of the PDC emulator role, where GPMC edits
+    policies. Every Samba controller runs the same pass every 5 minutes: it reads the holder
+    from its local directory, asks <a href="https://github.com/HardenSamba/samba-idmap-sync">samba-idmap-sync</a>
+    which Samba controller is the idmap reference, and chooses where to read.</p>
+
+  <div class="diagrams">
+    <figure>
+      <svg viewBox="0 0 360 250" role="img" aria-labelledby="d1t">
+        <title id="d1t">PDC emulator on Samba: the other Samba controllers copy it with rsync.</title>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" class="arrowhead"/>
+          </marker>
+        </defs>
+        <rect x="80" y="16" width="200" height="58" rx="10" class="node samba"/>
+        <text x="180" y="40" class="label">PDC emulator</text>
+        <text x="180" y="59" class="sub">Samba · idmap reference</text>
+        <path d="M150 74 C150 120 90 120 90 160" class="flow" marker-end="url(#arr)"/>
+        <path d="M210 74 C210 120 270 120 270 160" class="flow" marker-end="url(#arr)"/>
+        <text x="180" y="125" class="edge">rsync over SSH</text>
+        <rect x="20" y="162" width="140" height="50" rx="10" class="node samba"/>
+        <text x="90" y="192" class="label">Samba DC</text>
+        <rect x="200" y="162" width="140" height="50" rx="10" class="node samba"/>
+        <text x="270" y="192" class="label">Samba DC</text>
+        <text x="180" y="240" class="caption">xattrs, POSIX ACLs and numeric owners included</text>
+      </svg>
+      <figcaption>PDC emulator on Samba</figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 360 330" role="img" aria-labelledby="d2t">
+        <title id="d2t">PDC emulator on Windows Server: the idmap reference reads it over SMB, and the other Samba controllers copy the reference with rsync.</title>
+        <rect x="80" y="16" width="200" height="58" rx="10" class="node windows"/>
+        <text x="180" y="40" class="label">PDC emulator</text>
+        <text x="180" y="59" class="sub">Windows Server</text>
+        <path d="M180 74 L180 128" class="flow smb" marker-end="url(#arr)"/>
+        <text x="190" y="105" class="edge start">SMB, machine account</text>
+        <rect x="80" y="130" width="200" height="58" rx="10" class="node samba ref"/>
+        <text x="180" y="154" class="label">Samba DC</text>
+        <text x="180" y="173" class="sub">idmap reference · relay</text>
+        <path d="M150 188 C150 222 90 222 90 246" class="flow" marker-end="url(#arr)"/>
+        <path d="M210 188 C210 222 270 222 270 246" class="flow" marker-end="url(#arr)"/>
+        <text x="180" y="226" class="edge">rsync over SSH</text>
+        <rect x="20" y="248" width="140" height="50" rx="10" class="node samba"/>
+        <text x="90" y="278" class="label">Samba DC</text>
+        <rect x="200" y="248" width="140" height="50" rx="10" class="node samba"/>
+        <text x="270" y="278" class="label">Samba DC</text>
+        <text x="180" y="322" class="caption">Windows DCs keep replicating among themselves with DFS-R</text>
+      </svg>
+      <figcaption>PDC emulator on Windows Server</figcaption>
+    </figure>
+  </div>
+
+  <div class="table-wrap">
+  <table>
+    <caption>Where a pass reads SYSVOL</caption>
+    <thead>
+      <tr><th>PDC emulator holder</th><th>This controller</th><th>Method</th><th>Source</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>this controller</td><td>—</td><td><span class="tag none">none</span></td><td>it is the source</td></tr>
+      <tr><td>Samba, idmap reference (the default)</td><td>any other Samba DC</td><td><span class="tag rsync">rsync</span></td><td>the holder</td></tr>
+      <tr><td>Windows</td><td>the idmap reference</td><td><span class="tag smb">smb</span></td><td>the holder</td></tr>
+      <tr><td>Windows</td><td>any other Samba DC</td><td><span class="tag rsync">rsync</span></td><td>the idmap reference</td></tr>
+      <tr><td>any, no idmap reference known</td><td>any other Samba DC</td><td><span class="tag smb">smb</span></td><td>the holder</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="cards two">
+    <div class="card">
+      <h3><span class="tag rsync">rsync</span> between Samba controllers</h3>
+      <p><code>samba-idmap-sync sync</code> first, then <code>rsync --archive --xattrs --acls
+        --numeric-ids</code> over SSH. Only ever from the idmap reference, whose identifiers
+        every controller follows: mappings first, files second.</p>
+      <p>No root login, no sudo: an SSH account whose only command is <code>relay</code>
+        reaches a read-only rsync daemon that systemd starts per connection.</p>
+    </div>
+    <div class="card">
+      <h3><span class="tag smb">smb</span> from any holder</h3>
+      <p>Reads the holder's <code>sysvol</code> share with the machine account, Kerberos and
+        signing required, and writes each descriptor through Samba's VFS layer — the call
+        <code>samba-tool ntacl sysvolreset</code> makes. The POSIX side comes from the local
+        <code>idmap.ldb</code>, so no agreement on identifiers is needed.</p>
+    </div>
+  </div>
+</section>
+
+<section id="guards">
+  <h2>Guards</h2>
+  <p>A broken or empty source never empties SYSVOL here.</p>
+  <ul class="checks">
+    <li>A source with no policy in its <code>Policies</code> folder is refused before anything changes.</li>
+    <li>A folder that cannot be listed on the holder keeps all its local entries.</li>
+    <li>A file whose content or descriptor cannot be read keeps its local copy.</li>
+    <li>A file is written under a temporary name, synced, given its descriptor, then renamed: a client never sees it without its permissions.</li>
+    <li>One pass at a time; any error fails the pass, and the journal says why.</li>
+    <li>The package installs every unit disabled: nothing runs until you enable it.</li>
+  </ul>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <p>On every Samba domain controller — nothing goes on Windows controllers. Prerequisites:
+    Debian 13, Samba 4.22 or later as an AD DC, and
+    <a href="https://github.com/HardenSamba/samba-idmap-sync">samba-idmap-sync</a> 0.3 or later
+    (recommended; required for the rsync relay when the PDC emulator runs Windows).</p>
+  <ol class="steps">
+    <li>
+      <p>Download the package and its checksum, and check it:</p>
+      <pre><code>curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.0/samba-sysvol-pull_0.1.0_all.deb
+curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.0/SHA256SUMS
+sha256sum -c SHA256SUMS</code></pre>
+      <p class="note">SHA-256 of 0.1.0: <code class="hash">14dbe0dd301590af832cbe7b6dce119dc27da4e3645ed8a7ce494480ca9a35e4</code></p>
+    </li>
+    <li>
+      <p>Install it as root:</p>
+      <pre><code>apt install ./samba-sysvol-pull_0.1.0_all.deb</code></pre>
+      <p>The package installs the command, its man page and four units, all disabled; it
+        creates the SSH account <code>samba-sysvol-pull</code> and this controller's ed25519 key.</p>
+    </li>
+    <li>
+      <p>See what this controller will do:</p>
+      <pre><code>samba-sysvol-pull role</code></pre>
+    </li>
+  </ol>
+</section>
+
+<section id="deploy">
+  <h2>Deploy</h2>
+  <p>The <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/blob/main/docs/deployment.md">deployment guide</a>
+    covers every step, with the commands to check each one.</p>
+  <ol class="phases">
+    <li><strong>Install</strong> the package on every Samba DC.</li>
+    <li><strong>Exchange the SSH keys</strong> between Samba DCs: each one's public key, with the forced command, in the others' <code>authorized_keys</code>.</li>
+    <li><strong>Enable the serve socket</strong> on every Samba DC: <code>systemctl enable --now samba-sysvol-pull-serve.socket</code>.</li>
+    <li><strong>First pass on the source</strong>, by hand: <code>samba-sysvol-pull run --dry-run</code>, then <code>run</code>. With a Windows holder, that is the idmap reference.</li>
+    <li><strong>First pass on each other DC</strong>, one at a time, checked the same way.</li>
+    <li><strong>Enable the timer</strong> everywhere: <code>systemctl enable --now samba-sysvol-pull.timer</code>.</li>
+  </ol>
+</section>
+
+<section id="configure">
+  <h2>Configure</h2>
+  <p>Optional parametric options in the <code>[global]</code> section of <code>smb.conf</code>,
+    read at every pass. The module never writes <code>smb.conf</code>.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>sysvol pull:method</code></td><td><code>auto</code></td><td><code>smb</code> always reads the holder over SMB, past the reference.</td></tr>
+      <tr><td><code>sysvol pull:ssh port</code></td><td><code>idmap sync:ssh port</code>, else 22</td><td>The other controllers' sshd port.</td></tr>
+      <tr><td><code>sysvol pull:exclude</code></td><td><code>DfsrPrivate, NtFrs_PreExisting___See_EventLog</code></td><td>Names or patterns neither copied nor deleted.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>With a Windows PDC emulator holder, set the same <code>idmap sync:reference</code> on
+    every Samba controller, naming one of them.</p>
+</section>
+
+<section id="operate">
+  <h2>Operate</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Question</th><th>Command</th></tr></thead>
+    <tbody>
+      <tr><td>Where does this controller read?</td><td><code>samba-sysvol-pull role</code></td></tr>
+      <tr><td>When is the next pass?</td><td><code>systemctl list-timers samba-sysvol-pull.timer</code></td></tr>
+      <tr><td>What did the last passes do?</td><td><code>journalctl -u samba-sysvol-pull.service --since today</code></td></tr>
+      <tr><td>Are the descriptors consistent?</td><td><code>samba-tool ntacl sysvolcheck</code></td></tr>
+      <tr><td>Stop copying on this controller</td><td><code>systemctl disable --now samba-sysvol-pull.timer</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>When the PDC emulator role moves, nothing is needed: the next pass on every controller
+    follows the new holder.</p>
+</section>
+
+<section id="status">
+  <h2>Status</h2>
+  <div class="callout">
+    <p><strong>0.1.0 has not yet run against a live domain.</strong> The source selection,
+      the SMB mirror against an in-memory holder, the reading of <code>samba-idmap-sync role</code>,
+      the rsync command lines, the relay, and the package's installation, reinstallation and
+      purge are tested in CI. SMB and Kerberos against a Windows holder, <code>setntacl</code>
+      on real files and the rsync daemon behind the SSH relay remain to be checked in a lab.</p>
+  </div>
+  <p>Limits: with the relay, a change takes up to two passes, about 10 minutes, to reach
+    the controllers that are not the reference. It is one-way: a change made anywhere but on
+    the PDC emulator holder is overwritten — for multi-master replication, see
+    <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-DFS-Replication">Harden-Box-For-Samba-AD-DFS-Replication</a>.</p>
+  <p>Licence: not chosen yet; until one is published, all rights are reserved.</p>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><a href="https://github.com/HardenSamba">HardenSamba</a> ·
+      <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication">Source</a> ·
+      <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases">Releases</a> ·
+      <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/blob/main/docs/design.md">Design</a> ·
+      <a href="https://hardensamba.github.io/samba-idmap-sync/">samba-idmap-sync</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
