@@ -32,6 +32,60 @@ On every Samba domain controller:
 
 ## 2. Get the package
 
+### From the APT archive
+
+The simplest way, and the one that brings upgrades with `apt upgrade`: every
+release is published in a signed APT archive for Debian 13 (`trixie`), at
+`https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt`.
+The README, "Installation", gives the fingerprint of the key that signs it, the
+date it expires, and says whether the archive is available yet.
+
+On every Samba controller, as root, fetch the key and print its fingerprint:
+
+```sh
+apt install ca-certificates curl gpg
+curl -fsSLo /tmp/hardensamba-samba-sysvol-pull.gpg https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt/hardensamba-samba-sysvol-pull.gpg
+gpg --show-keys --with-colons /tmp/hardensamba-samba-sysvol-pull.gpg | awk -F: '/^fpr:/ { print $10; exit }'
+```
+
+Go on only if it prints the README's fingerprint; otherwise delete the file and
+use the release's `.deb` instead. Install the key where apt reads it, and
+declare the archive in its own file of `/etc/apt/sources.list.d`, so that
+`/etc/apt/sources.list` and Debian's own sources are left as they are:
+
+```sh
+install -m 0644 /tmp/hardensamba-samba-sysvol-pull.gpg /usr/share/keyrings/hardensamba-samba-sysvol-pull.gpg
+echo "deb [signed-by=/usr/share/keyrings/hardensamba-samba-sysvol-pull.gpg] https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt trixie main" \
+  > /etc/apt/sources.list.d/samba-sysvol-pull.list
+apt update
+apt policy samba-sysvol-pull
+```
+
+The file holds one line:
+
+| Field | Value | Meaning |
+|---|---|---|
+| type | `deb` | binary packages |
+| option | `signed-by=/usr/share/keyrings/hardensamba-samba-sysvol-pull.gpg` | this key, and no other, may sign the archive |
+| address | `https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt` | the archive's root |
+| suite | `trixie` | Debian 13, the only one served |
+| component | `main` | the only one |
+
+`apt policy` must show a candidate version from that address. The package is
+then installed in phase 1 (section 4) with `apt install samba-sysvol-pull`, and
+nothing has to be copied between controllers.
+
+When the key is replaced, at the latest before it expires, the README gives the
+new fingerprint and `apt update` fails on this archive with a signature error
+until every controller has the new key: fetch it and check its fingerprint as
+above, then install it over the old one with the same `install -m 0644` command
+and run `apt update`. The source line does not change.
+
+samba-idmap-sync, which this module recommends, has an archive of its own,
+declared the same way with its own key (its README, "Installation"). With both
+declared, `apt install samba-sysvol-pull` also installs samba-idmap-sync if it
+is missing.
+
 ### From the release
 
 The release attaches the package and its checksum:
@@ -81,7 +135,13 @@ before they can follow it.
 
 ## 4. Install (phase 1)
 
-On each Samba controller, as root:
+On each Samba controller, as root, from the APT archive:
+
+```sh
+apt install samba-sysvol-pull
+```
+
+or from the release's package copied there:
 
 ```sh
 apt install ./samba-sysvol-pull_0.1.0_all.deb
@@ -229,7 +289,18 @@ systemctl disable --now samba-sysvol-pull.timer
 
 ## 11. Upgrade
 
-One controller at a time, the source last:
+One controller at a time, the source last. From the APT archive:
+
+```sh
+apt update
+apt install --only-upgrade samba-sysvol-pull
+```
+
+`apt upgrade` does the same, together with every other package. GitHub Pages
+caches each file of the archive for ten minutes: an `apt update` in the minutes
+after a release is published can fail with a size or Hash Sum mismatch on this
+archive, which clears once the cache expires; run it again later. From a
+release's package:
 
 ```sh
 apt install ./samba-sysvol-pull_0.1.1_all.deb
@@ -243,11 +314,22 @@ the key, `known_hosts` and `authorized_keys`. Then `samba-sysvol-pull role` and
 
 ## 12. Rollback
 
-Install the previous package over the new one:
+Install the previous package over the new one. The APT archive keeps every
+version it published, so `apt list -a samba-sysvol-pull` lists them and one can
+be named:
+
+```sh
+apt install --allow-downgrades samba-sysvol-pull=0.1.0
+```
+
+or from its release's package:
 
 ```sh
 apt install --allow-downgrades ./samba-sysvol-pull_0.1.0_all.deb
 ```
+
+Until the problem is fixed, `apt-mark hold samba-sysvol-pull` keeps
+`apt upgrade` from bringing the new version back; `apt-mark unhold` ends it.
 
 SYSVOL itself is not changed by a downgrade. To go back to the SYSVOL saved in
 the prerequisites, stop the timer first, then
@@ -270,6 +352,14 @@ also removes the key, `known_hosts`, `rsyncd.conf` and the SSH account's home.
 The account itself is kept, as Debian keeps system accounts. SYSVOL is left as
 it is.
 
+A controller that installed from the APT archive also keeps the archive's
+source and key. To stop using the archive:
+
+```sh
+rm /etc/apt/sources.list.d/samba-sysvol-pull.list /usr/share/keyrings/hardensamba-samba-sysvol-pull.gpg
+apt update
+```
+
 ## 14. Releasing a version (maintainers)
 
 1. Set the version in `pyproject.toml`, `MODULE.yaml` and the header of
@@ -289,7 +379,11 @@ it is.
    - creates the GitHub release with the package it built and tested, and with
      `SHA256SUMS`, the checksum also appearing in the notes.
 
-No one builds the released bytes by hand.
+   Then the `apt` job of the same run calls `.github/workflows/apt.yml`, which
+   waits for the owner's approval in the `release` environment, then publishes
+   that very package into the signed APT archive (contract 11.3). A publish
+   that waits or fails shows on that job, not on `release`.
 
-Publishing to a signed APT archive (contract 11.3), as samba-idmap-sync does
-from its `release` workflow, is not set up yet for this module.
+No one builds the released bytes by hand.
+[release.md](release.md) describes the archive: how a release gets into it,
+and how its signing key was set up.

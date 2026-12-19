@@ -1,0 +1,149 @@
+name: apt
+
+# Publishes one released version into the signed APT archive served from the
+# apt/ folder of the gh-pages branch, beside the project page at its root: the
+# package attached to the GitHub release, the bytes CI built, tested and
+# published, never a second build of the same version. The branch is the whole
+# archive, so adding a package is a commit and rolling back is reverting one.
+#
+# ci.yml calls it once its release job has created the release: a release made
+# with the workflow's own token starts no 'release' workflow, so it cannot wait
+# for that event. apt-dispatch.yml calls it by hand, for a release made before
+# this workflow existed:
+#
+#   gh workflow run apt-dispatch.yml --repo HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication --ref main -f tag=v0.1.0
+#
+# It declares no permissions: it gets the caller's (contents and pages: write).
+# A called workflow asking for more than its caller may give fails the caller's
+# whole file, as on a pull request from a fork, where ci.yml must still run.
+#
+# The signing key is a secret of the release environment, which serves version
+# tags and main only and waits for the owner's approval, so a writer of the
+# repository can neither read it nor publish alone. ci.yml passes it with
+# 'secrets: inherit': a called workflow gets an environment's secret only from
+# its caller. docs/release.md says how tools/release/make_apt_signing_key.sh
+# sets it all up.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'The release to publish, for example v0.1.1'
+        required: true
+        type: string
+
+jobs:
+  apt:
+    runs-on: ubuntu-latest
+    container: debian:stable
+    environment: release
+    # One publish at a time, in the order started: two at once would each read the
+    # branch and lose a package. queue: max keeps every run that waits for approval;
+    # the default keeps one pending run and cancels the one before it.
+    concurrency:
+      group: apt-archive
+      cancel-in-progress: false
+      queue: max
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Install the archive tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends apt-utils ca-certificates curl gh git gnupg gpgv lintian
+
+      - uses: actions/checkout@v4
+
+      # A caller that does not pass the secret gives an empty one, without error.
+      - name: Require the signing key
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          if [ -z "$APT_SIGNING_KEY" ]; then
+            echo "::error::APT_SIGNING_KEY is not set; run tools/release/make_apt_signing_key.sh"
+            exit 1
+          fi
+
+      - name: Fetch the released package and check it is the one the release names
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sh tools/release/fetch_release_deb.sh "$TAG" dist
+          lintian --fail-on error dist/samba-sysvol-pull_*_all.deb
+
+      - name: Check out the published branch
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+
+      # A version already published keeps its bytes: a second binary under one
+      # version is a Hash Sum mismatch on every client that cached the index.
+      - name: Place the package in the pool
+        run: |
+          mkdir -p pages/apt/pool/main/s/samba-sysvol-pull
+          deb=$(ls dist/samba-sysvol-pull_*_all.deb)
+          target="pages/apt/pool/main/s/samba-sysvol-pull/$(basename "$deb")"
+          if [ ! -f "$target" ]; then
+            cp "$deb" "$target"
+          elif cmp -s "$deb" "$target"; then
+            echo "$(basename "$deb") is already published with these bytes"
+          else
+            echo "::error::$(basename "$deb") is already published with other bytes; a version's bytes never change"
+            exit 1
+          fi
+
+      # An ephemeral GNUPGHOME, destroyed below whatever happens. The key arrives
+      # on standard input, so it is never an argument.
+      - name: Sign the archive
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          GNUPGHOME=$(mktemp -d)
+          chmod 700 "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          export GNUPGHOME
+          printf '%s' "$APT_SIGNING_KEY" | gpg --batch --quiet --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ { print $10; exit }')
+          sh tools/release/apt_publish.sh "$PWD/pages/apt" "$key"
+          gpg --export "$key" > pages/apt/hardensamba-samba-sysvol-pull.gpg
+          touch pages/.nojekyll
+          cp tools/release/archive-index.html pages/apt/index.html
+
+      - name: Verify what was signed, with the public key alone
+        run: |
+          for release in pages/apt/dists/*/InRelease; do
+            gpgv --keyring "$PWD/pages/apt/hardensamba-samba-sysvol-pull.gpg" "$release"
+          done
+
+      # Only the archive and .nojekyll: the project page at the branch's root is
+      # left as it is.
+      - name: Publish the archive
+        run: |
+          git config --global --add safe.directory "$PWD/pages"
+          cd pages
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A apt .nojekyll
+          if git diff --cached --quiet; then
+            echo 'nothing changed; not publishing'
+            exit 0
+          fi
+          git commit -m "Publish samba-sysvol-pull $TAG into the APT archive"
+          git push origin gh-pages
+
+      # A push made with the workflow's own token is not guaranteed to start a
+      # Pages build, and an archive that is pushed but not served helps nobody.
+      - name: Ask Pages to serve it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" >/dev/null
+
+      - name: Destroy the ephemeral GNUPGHOME
+        if: always()
+        run: |
+          if [ -n "${GNUPGHOME:-}" ] && [ -d "$GNUPGHOME" ]; then
+            gpgconf --kill all || true
+            find "$GNUPGHOME" -type f -exec shred -u {} + 2>/dev/null || true
+            rm -rf "$GNUPGHOME"
+          fi
