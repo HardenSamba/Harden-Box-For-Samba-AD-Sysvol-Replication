@@ -1,0 +1,11 @@
+[Unit]
+Description=Copy SYSVOL to this controller every 5 minutes
+Documentation=man:samba-sysvol-pull(8)
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

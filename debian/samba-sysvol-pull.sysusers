@@ -1,0 +1,5 @@
+# The account other controllers reach over SSH. It can only run its forced
+# command, "samba-sysvol-pull relay", which joins the connection to the serve
+# socket through the group of the same name. sshd runs a forced command through
+# the login shell.
+u samba-sysvol-pull - "samba-sysvol-pull relay" /var/lib/samba-sysvol-pull-ssh /bin/sh

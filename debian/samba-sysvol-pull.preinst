@@ -1,0 +1,26 @@
+#!/bin/sh
+# Before an upgrade is unpacked, stops the timer, the serve socket and a pass in
+# progress, and records which units were running so that postinst starts them
+# again. A unit would otherwise start code dpkg is replacing.
+set -e
+
+FLAG=/run/samba-sysvol-pull.upgrade
+
+case "$1" in
+    upgrade)
+        if [ -d /run/systemd/system ]; then
+            rm -f "$FLAG"
+            for unit in samba-sysvol-pull.timer samba-sysvol-pull-serve.socket; do
+                if systemctl is-active --quiet "$unit"; then
+                    echo "$unit" >> "$FLAG"
+                fi
+            done
+            deb-systemd-invoke stop samba-sysvol-pull.timer samba-sysvol-pull-serve.socket \
+                samba-sysvol-pull.service >/dev/null 2>&1 || true
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

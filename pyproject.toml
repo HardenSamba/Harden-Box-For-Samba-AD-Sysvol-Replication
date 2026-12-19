@@ -3,14 +3,11 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hardensamba-modulekit"
-version = "1.0.0"
-description = "Inter-module contract and conformance validator for the HardenSamba ecosystem"
+name = "samba-sysvol-pull"
+version = "0.1.0"
+description = "Copies SYSVOL to every Samba domain controller with its NT and POSIX permissions."
 requires-python = ">=3.11"
-dependencies = ["PyYAML", "jsonschema"]
-
-[project.scripts]
-modulekit = "modulekit.cli:main"
+dependencies = []
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -20,8 +17,9 @@ strict = true
 python_version = "3.11"
 
 [[tool.mypy.overrides]]
-module = ["yaml", "jsonschema", "jsonschema.*"]
+module = ["ldb", "samba", "samba.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src", "tests"]

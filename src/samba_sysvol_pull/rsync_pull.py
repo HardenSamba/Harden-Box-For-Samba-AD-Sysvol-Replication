@@ -1,0 +1,64 @@
+"""The rsync method: the mappings first, then the files from the idmap reference."""
+
+from __future__ import annotations
+
+import logging
+import os
+import subprocess
+
+from . import transport
+from .constants import CONFIG_DIR, IDMAP_SYNC, NAME, RSYNC_MODULE
+from .domain import Domain
+from .errors import PullError
+
+LOG = logging.getLogger(NAME)
+
+
+# Refuses to start without this controller's key and the trusted host keys.
+def check_keys() -> None:
+    for name in ("id_ed25519", "known_hosts"):
+        if not os.path.isfile(os.path.join(CONFIG_DIR, name)):
+            raise PullError(f"{CONFIG_DIR}/{name} is missing")
+
+
+# Aligns idmap.ldb with the reference: the POSIX identifiers rsync copies must mean
+# the same principals here.
+def align_idmap(dry_run: bool) -> None:
+    if dry_run:
+        LOG.info("dry run: '%s sync' skipped", IDMAP_SYNC)
+        return
+    LOG.info("aligning idmap.ldb with the idmap reference before copying files")
+    result = subprocess.run([IDMAP_SYNC, "sync"], check=False)
+    if result.returncode != 0:
+        raise PullError(f"'{IDMAP_SYNC} sync' exited with {result.returncode}: no file "
+                        "copied, since their POSIX identifiers could mean other principals")
+
+
+# Refuses a source with no policy: a reference that never read the holder would
+# otherwise be mirrored here, deletions included.
+def check_policies(host: str, domain: Domain) -> None:
+    result = subprocess.run(transport.policies_command(host, domain.realm, domain.settings),
+                            capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        lines = result.stderr.strip().splitlines()
+        reason = lines[-1] if lines else f"exit status {result.returncode}"
+        raise PullError(f"cannot list {domain.realm}/Policies on {host}: {reason}")
+    if transport.folders_listed(result.stdout) == 0:
+        raise PullError(f"{host} holds no policy in {domain.realm}/Policies: refusing to "
+                        "mirror what looks like an empty SYSVOL")
+
+
+# One rsync pass from the given host into the local SYSVOL folder of the realm.
+def pull(domain: Domain, host: str, dry_run: bool, full: bool) -> None:
+    check_keys()
+    align_idmap(dry_run)
+    check_policies(host, domain)
+    command = transport.rsync_command(host, domain.realm, domain.local_root,
+                                      domain.settings, dry_run, full)
+    LOG.info("rsync from %s::%s/%s/", host, RSYNC_MODULE, domain.realm)
+    result = subprocess.run(command, check=False)
+    if result.returncode == 24:
+        LOG.warning("some files vanished on %s during the transfer; "
+                    "the next pass takes them into account", host)
+    elif result.returncode != 0:
+        raise PullError(f"rsync exited with {result.returncode}")

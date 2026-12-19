@@ -1,0 +1,11 @@
+[Unit]
+Description=Serve SYSVOL, read-only, to one other controller
+Documentation=man:samba-sysvol-pull(8)
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/rsync --server --daemon --config=/etc/hardensamba/samba-sysvol-pull/rsyncd.conf .
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=3600

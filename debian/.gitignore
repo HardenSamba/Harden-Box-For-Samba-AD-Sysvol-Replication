@@ -1,0 +1,6 @@
+/.debhelper/
+/samba-sysvol-pull/
+/debhelper-build-stamp
+/files
+/*.substvars
+/*.debhelper
