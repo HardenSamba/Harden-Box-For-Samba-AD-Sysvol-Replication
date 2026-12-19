@@ -38,14 +38,17 @@ and the guards that keep a broken source from emptying SYSVOL.
 
 **From the APT archive.** Every release is published in a signed APT archive,
 served from the `apt/` folder of the `gh-pages` branch through GitHub Pages, for
-Debian 13 (`trixie`). The archive is not available yet: until its signing key
-is created and the first release is published into it, install from the
-release's `.deb` (below). The key that signs the archive has this fingerprint,
-and expires five years after it is created:
+Debian 13 (`trixie`), from version 0.1.0. The key that signs the archive has
+this fingerprint, and expires on 18 December 2031:
 
 ```text
-(not created yet)
+891FBB474EB13BDC7A70FEE631A7864558F010CC
 ```
+
+apt checks the signature's date against the controller's clock: on a controller
+whose clock runs behind, `apt update` refuses a release signed in the last
+minutes ("created after the --not-after date") until the clock is right. A
+domain controller's clock must be right for Kerberos anyway.
 
 On every Samba domain controller, as root, fetch the key and print its
 fingerprint:
