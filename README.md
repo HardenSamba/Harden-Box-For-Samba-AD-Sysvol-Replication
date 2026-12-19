@@ -36,7 +36,43 @@ and the guards that keep a broken source from emptying SYSVOL.
 
 ## Installation
 
-From the Debian package, on every Samba domain controller:
+**From the APT archive.** Every release is published in a signed APT archive,
+served from the `apt/` folder of the `gh-pages` branch through GitHub Pages, for
+Debian 13 (`trixie`). The archive is not available yet: until its signing key
+is created and the first release is published into it, install from the
+release's `.deb` (below). The key that signs the archive has this fingerprint,
+and expires five years after it is created:
+
+```text
+(not created yet)
+```
+
+On every Samba domain controller, as root, fetch the key and print its
+fingerprint:
+
+```sh
+apt install ca-certificates curl gpg
+curl -fsSLo /tmp/hardensamba-samba-sysvol-pull.gpg https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt/hardensamba-samba-sysvol-pull.gpg
+gpg --show-keys --with-colons /tmp/hardensamba-samba-sysvol-pull.gpg | awk -F: '/^fpr:/ { print $10; exit }'
+```
+
+Go on only if it prints the fingerprint above; otherwise delete the file and
+install nothing from the archive. Then install the key, declare the archive in a
+file of `/etc/apt/sources.list.d`, and install the package:
+
+```sh
+install -m 0644 /tmp/hardensamba-samba-sysvol-pull.gpg /usr/share/keyrings/hardensamba-samba-sysvol-pull.gpg
+echo "deb [signed-by=/usr/share/keyrings/hardensamba-samba-sysvol-pull.gpg] https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt trixie main" \
+  > /etc/apt/sources.list.d/samba-sysvol-pull.list
+apt update
+apt install samba-sysvol-pull
+```
+
+From then on, `apt update && apt upgrade` brings each new release. The archive
+of samba-idmap-sync, which this module recommends, is declared the same way
+(its [README](https://github.com/HardenSamba/Harden-Box-For-Samba-AD-idmap-sync#installation)).
+
+**From a release's `.deb`**, on every Samba domain controller:
 
 ```sh
 apt install ./samba-sysvol-pull_0.1.0_all.deb

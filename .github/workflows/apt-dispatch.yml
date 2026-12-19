@@ -1,0 +1,27 @@
+name: apt-dispatch
+
+# Publishes a release into the APT archive by hand, through apt.yml, for a
+# release made before apt.yml existed, or one whose publish was rejected or
+# failed:
+#
+#   gh workflow run apt-dispatch.yml --repo HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication --ref main -f tag=v0.1.0
+#
+# It waits for the owner's approval in the release environment like the run a
+# tag starts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release to publish, for example v0.1.0'
+        required: true
+
+jobs:
+  apt:
+    permissions:
+      contents: write
+      pages: write
+    uses: ./.github/workflows/apt.yml
+    with:
+      tag: ${{ inputs.tag }}
+    secrets: inherit

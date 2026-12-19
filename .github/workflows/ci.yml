@@ -93,7 +93,7 @@ jobs:
   # debian/changelog, and the notes come from docs/releases/<version>.md.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [contract, test, package, manual]
+    needs: [contract, test, package, archive, manual]
     runs-on: ubuntu-latest
     container: debian:stable
     permissions:
@@ -125,6 +125,36 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" dist/*.deb dist/SHA256SUMS \
             --repo "${GITHUB_REPOSITORY}" --title "samba-sysvol-pull ${version}" \
             --notes-file notes.md --verify-tag
+
+  # The release just made, published into the signed APT archive (contract 11.3)
+  # once the owner approves it in the release environment. A release made with
+  # the workflow's token starts no other workflow, so it is called from here; it
+  # gets the environment's signing key only if this caller passes its secrets.
+  apt:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release]
+    permissions:
+      contents: write
+      pages: write
+    uses: ./.github/workflows/apt.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
+
+  # The built package, published into a throwaway signed archive with the
+  # release's own tool, and installed from there through apt alone.
+  archive:
+    needs: [package]
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: samba-sysvol-pull-deb
+          path: dist
+      - name: Install from a signed archive, through apt alone
+        run: sh tests/package/test_apt_archive.sh dist/samba-sysvol-pull_*_all.deb
 
   # The manual installation path, on a controller without the package.
   manual:
