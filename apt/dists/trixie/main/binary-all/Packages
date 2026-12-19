@@ -1,0 +1,34 @@
+Package: samba-sysvol-pull
+Architecture: all
+Version: 0.1.0
+Priority: optional
+Section: net
+Maintainer: HardenSamba <hardensamba@users.noreply.github.com>
+Installed-Size: 114
+Depends: systemd | systemd-standalone-sysusers | systemd-sysusers, python3:any (>= 3.11~), python3-samba, rsync, openssh-client, openssh-server
+Recommends: samba-idmap-sync (>= 0.3)
+Filename: pool/main/s/samba-sysvol-pull/samba-sysvol-pull_0.1.0_all.deb
+Size: 30412
+MD5sum: 5a4e45d0b9c8864ce36a198ce7c34be6
+SHA1: fcb5a90265a0468cfe8a844a4e62ed01a63997cd
+SHA256: 14dbe0dd301590af832cbe7b6dce119dc27da4e3645ed8a7ce494480ca9a35e4
+SHA512: 44deb89ea25ed320ea58a0be0958a68198e3c1745bf5e75b009ae51b9db69c86510cd29a8a97ed8fa85361eb979c1a169a84d9d6ae4f162593f6b5f2fad11758
+Homepage: https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication
+Description: copy SYSVOL to Samba domain controllers with its permissions
+ Samba has no DFS-R: the Group Policy files and logon scripts in SYSVOL are
+ not replicated between domain controllers. This package copies them, one
+ way, from the holder of the PDC emulator role, where GPMC edits policies,
+ to every other Samba domain controller, keeping the NT security
+ descriptors and deriving the POSIX side from them.
+ .
+ A Samba holder is copied with rsync, extended attributes and POSIX ACLs
+ included, once samba-idmap-sync has aligned the identifiers. A Windows
+ holder is read over SMB with the machine account by the Samba controller
+ samba-idmap-sync names as reference, which every other Samba controller
+ then copies with rsync. Without samba-idmap-sync, every controller reads
+ the holder over SMB.
+ .
+ The units are installed disabled. The package creates the system account
+ other controllers reach over SSH and this controller's SSH key; the
+ administrator exchanges keys between controllers and enables the units.
+
