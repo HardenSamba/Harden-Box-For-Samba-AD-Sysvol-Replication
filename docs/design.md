@@ -32,8 +32,7 @@ Goals:
 Non-goals:
 
 - multi-master replication, conflict resolution: a change made anywhere but on
-  the holder is overwritten (HardenSamba/Harden-Box-For-Samba-AD-DFS-Replication
-  is the multi-master module);
+  the holder is overwritten;
 - feeding Windows controllers that are not the holder: they replicate among
   themselves with DFS-R;
 - SACLs (auditing): reading them needs `SeSecurityPrivilege` on the holder.
