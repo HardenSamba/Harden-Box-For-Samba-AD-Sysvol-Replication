@@ -6,6 +6,9 @@ from typing import Any
 
 SMB_CONF = "/etc/samba/smb.conf"
 SMB_CONF_OWNER = "samba-dc-role"
+# The modules allowed to declare smb.conf by an exception to contract 3.1, which
+# lists what each may write there.
+SMB_CONF_EXCEPTIONS = frozenset({"samba-idmap-sync"})
 CONFIG_ROOT = "/etc/hardensamba/"
 
 
@@ -38,7 +41,7 @@ def check_smb_fragment(manifest: dict[str, Any]) -> list[str]:
 
 # Reports a single declared path that reaches into ground another module owns.
 def _trespass(path: str, name: str) -> str | None:
-    if path == SMB_CONF and name != SMB_CONF_OWNER:
+    if path == SMB_CONF and name != SMB_CONF_OWNER and name not in SMB_CONF_EXCEPTIONS:
         return f"writes.paths declares {path!r}, owned by {SMB_CONF_OWNER} (contract 3.1)"
     own = f"{CONFIG_ROOT}{name}/"
     if path.startswith(CONFIG_ROOT) and not path.startswith(own):

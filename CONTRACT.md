@@ -50,7 +50,13 @@ silently destroying each other's configuration.
 ## 3. Configuration ownership
 Configuration ownership
 
-**3.1** `samba-dc-role` owns `/etc/samba/smb.conf`. No other module may edit it.
+**3.1** `samba-dc-role` owns `/etc/samba/smb.conf`. No other module may edit it,
+except as listed below. An exception is the owner's decision, names one module
+and what it may write, and is checked by `modulekit validate`.
+
+| Module | What it may write | Decided |
+|---|---|---|
+| `samba-idmap-sync` | Its own `idmap sync:*` parametric options, added to `[global]` when absent; it never changes or removes a value already set | 2026-12-19 |
 
 **3.2** Modules needing Samba settings MUST ship a fragment in
 `/etc/samba/conf.d/<module-name>.conf` and declare it in the manifest. The main

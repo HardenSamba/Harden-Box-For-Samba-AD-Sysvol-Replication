@@ -17,7 +17,7 @@ All three read `MODULE.yaml` and nothing else.
 |---|---|---|
 | `check_config_dir` | 3.3 | A `writes.config_dir` that is not `/etc/hardensamba/<module-name>/` |
 | `check_smb_fragment` | 3.2 | A `writes.smb_conf_fragment` that is not `/etc/samba/conf.d/<module-name>.conf` |
-| `check_declared_paths` | 3.1, 3.3 | A `writes.paths` entry naming `/etc/samba/smb.conf` from any module but `samba-dc-role`, or reaching into another module's `/etc/hardensamba/` directory |
+| `check_declared_paths` | 3.1, 3.3 | A `writes.paths` entry naming `/etc/samba/smb.conf` from any module but `samba-dc-role` and the exceptions 3.1 lists, or reaching into another module's `/etc/hardensamba/` directory |
 
 The schema could not express any of them. Its `config_dir` pattern is
 `^/etc/hardensamba/[a-z0-9-]+/?$`, which accepts any module's directory rather

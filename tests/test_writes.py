@@ -56,3 +56,11 @@ def test_only_the_owner_may_declare_smb_conf() -> None:
     owner = dict(MINIMAL, name="samba-dc-role", writes={"paths": ["/etc/samba/smb.conf"]})
     assert len(writes.check_declared_paths(intruder)) == 1
     assert writes.check_declared_paths(owner) == []
+
+
+# A module listed as an exception to contract 3.1 may declare smb.conf; the list
+# names samba-idmap-sync and no other module.
+def test_an_exception_may_declare_smb_conf() -> None:
+    listed = dict(MINIMAL, name="samba-idmap-sync", writes={"paths": ["/etc/samba/smb.conf"]})
+    assert writes.check_declared_paths(listed) == []
+    assert writes.SMB_CONF_EXCEPTIONS == frozenset({"samba-idmap-sync"})
