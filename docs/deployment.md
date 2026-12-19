@@ -37,8 +37,8 @@ On every Samba domain controller:
 The simplest way, and the one that brings upgrades with `apt upgrade`: every
 release is published in a signed APT archive for Debian 13 (`trixie`), at
 `https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt`.
-The README, "Installation", gives the fingerprint of the key that signs it, the
-date it expires, and says whether the archive is available yet.
+The README, "Installation", gives the fingerprint of the key that signs it and
+the date it expires.
 
 On every Samba controller, as root, fetch the key and print its fingerprint:
 

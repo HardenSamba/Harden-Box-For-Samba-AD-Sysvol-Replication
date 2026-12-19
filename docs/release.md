@@ -95,11 +95,12 @@ It skips each step already done:
 3. **GitHub Pages**, serving that branch: already set up for the project page.
 4. **The signing key.** It is made in a temporary directory and stored only as
    the environment's secret `APT_SIGNING_KEY`, unless one is stored already:
-   the script never makes a second key. It prints the fingerprint, which then
-   goes into the README, "Installation", in place of "(not created yet)", with
-   the date the key expires, so that a controller can check the key it fetched;
-   the README's "not available yet" goes once the first package is served. The
-   key is valid for five years and cannot be backed up: before it expires,
+   the script never makes a second key. It prints the fingerprint, which goes
+   into the README, "Installation", with the date the key expires, so that a
+   controller can check the key it fetched. The key in use was made on
+   19 December 2026: `891FBB474EB13BDC7A70FEE631A7864558F010CC`, expiring on
+   18 December 2031. The key is valid for five years and cannot be backed up:
+   before it expires,
    delete the secret, run the script again, update the README, and have every
    controller install the new key (deployment.md, section 2).
 5. **A run of `apt-dispatch.yml`** for the tag given, by default the latest

@@ -83,3 +83,11 @@ def test_the_setup_checks_what_it_needs() -> None:
     assert f"REPOSITORY={REPOSITORY}\n" in setup
     assert f"REPOSITORY=${{GITHUB_REPOSITORY:-{REPOSITORY}}}\n" in text(
         "tools/release/fetch_release_deb.sh")
+
+
+# The README gives the fingerprint of the archive's key, so a controller can
+# check the key it fetched before trusting it.
+def test_the_fingerprint_is_published() -> None:
+    assert "\n891FBB474EB13BDC7A70FEE631A7864558F010CC\n" in text("README.md")
+    assert "not created yet" not in text("README.md")
+    assert "not available yet" not in text("README.md")
