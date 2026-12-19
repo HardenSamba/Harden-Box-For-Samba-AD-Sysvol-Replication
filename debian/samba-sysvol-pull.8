@@ -1,0 +1,140 @@
+.TH SAMBA-SYSVOL-PULL 8 "December 2026" "samba-sysvol-pull 0.1.0" "System Administration"
+.SH NAME
+samba-sysvol-pull \- copy SYSVOL to this Samba domain controller, with its permissions
+.SH SYNOPSIS
+.B samba-sysvol-pull
+.RB [ \-v ]
+.B run
+.RB [ \-s
+.IR smb.conf ]
+.RB [ \-n ]
+.RB [ \-\-full ]
+.br
+.B samba-sysvol-pull
+.B role
+.RB [ \-s
+.IR smb.conf ]
+.br
+.B samba-sysvol-pull relay
+.SH DESCRIPTION
+Samba has no DFS-R.
+.B samba-sysvol-pull
+copies SYSVOL one way, from the holder of the PDC emulator role, where GPMC edits
+Group Policy, to this Samba domain controller. It keeps the NT security
+descriptor of every file and folder, and the POSIX side Samba derives from it.
+.PP
+Each pass reads the holder from the local directory, asks
+.B samba-idmap-sync role
+which Samba controller is the idmap reference, and chooses:
+.TP
+.B none
+This controller holds the PDC emulator role: it is the source.
+.TP
+.B rsync
+From the idmap reference, which is the holder by default:
+.B samba-idmap-sync sync
+first, then
+.B rsync \-\-archive \-\-xattrs \-\-acls \-\-numeric\-ids
+over SSH. rsync copies POSIX identifiers as they are, so it is only ever used
+from the reference, whose identifiers every controller follows.
+.TP
+.B smb
+The idmap reference, when the holder is not the reference (a Windows holder, or
+.BR "idmap sync:reference priority = reference" ),
+reads the holder's
+.B sysvol
+share with its machine account, Kerberos and SMB signing required, and writes
+each descriptor through Samba's VFS layer, as
+.B samba-tool ntacl sysvolreset
+does. A controller also reads the holder over SMB when no reference is known, or
+with
+.BR "sysvol pull:method = smb" .
+.PP
+A source with no policy in its Policies folder is refused. A folder that cannot
+be listed keeps its local entries; a file that cannot be read keeps its local
+copy.
+.SH COMMANDS
+.TP
+.B run
+Run one pass, as
+.B samba-sysvol-pull.timer
+does every 5 minutes.
+.B \-n, \-\-dry\-run
+prints what would change and changes nothing;
+.B \-\-full
+compares every file by content and rewrites every descriptor.
+.TP
+.B role
+Print the PDC emulator holder, the idmap reference and the method of the next pass.
+.TP
+.B relay
+The forced command of the
+.B samba-sysvol-pull
+SSH account: it joins the connection to
+.IR /run/samba-sysvol-pull/serve.sock ,
+where
+.B samba-sysvol-pull-serve.socket
+starts a read-only
+.B rsync \-\-server \-\-daemon
+as root.
+.PP
+.B run
+and
+.B role
+must run as root.
+.SH CONFIGURATION
+Parametric options of the
+.B [global]
+section of
+.IR smb.conf :
+.TP
+.B sysvol pull:method = auto | smb
+.B auto
+(the default) follows the choice above;
+.B smb
+always reads the holder over SMB.
+.TP
+.B sysvol pull:ssh port
+The other controllers' sshd port; by default
+.BR "idmap sync:ssh port" ,
+else 22.
+.TP
+.B sysvol pull:exclude
+Names or patterns neither copied nor deleted, separated by commas; by default
+.B DfsrPrivate, NtFrs_PreExisting___See_EventLog.
+.PP
+With a Windows PDC emulator holder,
+.B idmap sync:reference
+must name the same Samba controller on every controller (see
+.BR samba-idmap-sync (8)).
+.SH TRUST
+Every Samba controller can become the source, so each trusts every other. On
+each controller, add the other controllers' public keys,
+.IR /etc/hardensamba/samba-sysvol-pull/id_ed25519.pub ,
+to
+.I /var/lib/samba-sysvol-pull-ssh/.ssh/authorized_keys
+as
+.PP
+.RS
+restrict,command="/usr/sbin/samba-sysvol-pull relay" ssh-ed25519 AAAA...
+.RE
+.PP
+and their ed25519 host keys to
+.IR /etc/hardensamba/samba-sysvol-pull/known_hosts ,
+under their DNS names: the file of samba-idmap-sync can be copied.
+.SH FILES
+.TP
+.I /etc/hardensamba/samba-sysvol-pull/
+This controller's key, the trusted host keys, and
+.I rsyncd.conf
+for the serve socket.
+.TP
+.I /var/lib/samba-sysvol-pull-ssh/
+The SSH account's home, owned by root.
+.SH EXIT STATUS
+0 when the pass succeeded or had nothing to do, 2 on any failure.
+.SH SEE ALSO
+.BR samba-idmap-sync (8),
+.BR samba-tool (8),
+.BR rsync (1),
+.BR systemd.timer (5)

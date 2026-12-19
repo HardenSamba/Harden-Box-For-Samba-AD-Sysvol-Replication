@@ -3,10 +3,145 @@ name: ci
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 jobs:
-  module:
-    uses: ./.github/workflows/module-ci.yml
-    with:
-      apt-packages: python3-yaml python3-jsonschema
+  # The module contract and the coding standard, checked by modulekit at the last
+  # commit that carried it in this repository. The module is checked out under its
+  # own name, which the contract compares with the manifest.
+  contract:
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 \
+            python3-yaml python3-jsonschema
+      - uses: actions/checkout@v4
+        with:
+          path: samba-sysvol-pull
+      - name: Check out modulekit
+        uses: actions/checkout@v4
+        with:
+          ref: 38518f4332f589700ff21bf0a2b7d97b769e7557
+          path: modulekit
+      - name: Contract
+        working-directory: samba-sysvol-pull
+        run: PYTHONPATH="$GITHUB_WORKSPACE/modulekit/src" python3 -m modulekit.cli validate .
+      - name: Coding standard
+        working-directory: samba-sysvol-pull
+        run: PYTHONPATH="$GITHUB_WORKSPACE/modulekit/src" python3 -m modulekit.cli lint src
+      - name: Coding standard, tests
+        working-directory: samba-sysvol-pull
+        run: |
+          PYTHONPATH="$GITHUB_WORKSPACE/modulekit/src" python3 -m modulekit.norms tests \
+            --require-headers --max-functions 50 --max-classes 5
+
+  test:
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 python3-pytest python3-samba mypy
+      - uses: actions/checkout@v4
+      - name: Types
+        run: mypy src
+      - name: Tests
+        run: python3 -m pytest -q -rs
+
+  # The package built, checked by lintian, installed with apt as a controller would
+  # install it, reinstalled and purged, then kept as an artifact: the release
+  # attaches this build. The container runs no systemd, so the steps that stop and
+  # start units on upgrade and removal are not run here.
+  package:
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential debhelper dh-python \
+            pybuild-plugin-pyproject python3-all python3-setuptools lintian
+      - uses: actions/checkout@v4
+      - name: Build
+        run: dpkg-buildpackage -us -uc -b
+      - name: Lintian
+        run: lintian --fail-on error,warning --info ../samba-sysvol-pull_*_all.deb
+      - name: Keep the package
+        run: |
+          mkdir -p dist
+          cp ../samba-sysvol-pull_*_all.deb dist/
+          cd dist && sha256sum samba-sysvol-pull_*_all.deb | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samba-sysvol-pull-deb
+          path: dist/
+      - name: Install
+        run: apt-get install -y ./dist/samba-sysvol-pull_*_all.deb
+      - name: Check the installation
+        run: sh tests/package/check_install.sh
+      - name: Reinstall and purge
+        run: sh tests/package/check_reinstall_and_purge.sh "$(ls ./dist/samba-sysvol-pull_*_all.deb)"
+
+  # On a version tag, once every check passed: the release, with the package CI
+  # built and tested above and its checksum. The tag must name the version of
+  # debian/changelog, and the notes come from docs/releases/<version>.md.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [contract, test, package, manual]
+    runs-on: ubuntu-latest
+    container: debian:stable
+    permissions:
+      contents: write
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates dpkg-dev gh git
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: samba-sysvol-pull-deb
+          path: dist
+      - name: Check the tag names the packaged version
+        run: |
+          version=$(dpkg-parsechangelog -S Version)
+          test "${GITHUB_REF_NAME}" = "v${version}" || {
+            echo "::error::tag ${GITHUB_REF_NAME} but debian/changelog says ${version}"; exit 1; }
+          test -f "docs/releases/${version}.md"
+          cd dist && sha256sum -c SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(dpkg-parsechangelog -S Version)
+          { cat "docs/releases/${version}.md"; printf '\n## Checksum\n\n```\n'; \
+            cat dist/SHA256SUMS; printf '```\n'; } > notes.md
+          gh release create "${GITHUB_REF_NAME}" dist/*.deb dist/SHA256SUMS \
+            --repo "${GITHUB_REPOSITORY}" --title "samba-sysvol-pull ${version}" \
+            --notes-file notes.md --verify-tag
+
+  # The manual installation path, on a controller without the package.
+  manual:
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 python3-samba rsync \
+            openssh-client systemd
+      - uses: actions/checkout@v4
+      - name: Install by hand
+        run: sh install.sh
+      - name: Check the installation
+        run: |
+          getent passwd samba-sysvol-pull
+          test "$(stat -c '%U %a' /var/lib/samba-sysvol-pull-ssh)" = "root 755"
+          samba-sysvol-pull --help
+          test -f /etc/hardensamba/samba-sysvol-pull/id_ed25519

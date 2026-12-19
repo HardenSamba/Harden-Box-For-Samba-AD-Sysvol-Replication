@@ -1,0 +1,16 @@
+#!/bin/sh
+# On purge, removes this controller's key, its known_hosts and the SSH account's
+# home, which hold only trust between controllers. SYSVOL is left as it is. The
+# account is kept, as Debian keeps system accounts.
+set -e
+
+case "$1" in
+    purge)
+        rm -rf /etc/hardensamba/samba-sysvol-pull /var/lib/samba-sysvol-pull-ssh
+        rmdir --ignore-fail-on-non-empty /etc/hardensamba 2>/dev/null || true
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

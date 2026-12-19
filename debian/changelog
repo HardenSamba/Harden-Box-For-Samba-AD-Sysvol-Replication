@@ -1,0 +1,24 @@
+samba-sysvol-pull (0.1.0) unstable; urgency=medium
+
+  * First release. Every Samba domain controller copies SYSVOL, one way and
+    with its permissions, from the holder of the PDC emulator role, every
+    5 minutes (samba-sysvol-pull.timer).
+  * A Samba holder that is the idmap reference is copied with rsync over SSH,
+    extended attributes (security.NTACL), POSIX ACLs and numeric owners
+    included, once samba-idmap-sync sync has aligned idmap.ldb. The source
+    runs a read-only rsync daemon, started as root by a socket unit and
+    reached through an SSH account whose only command is "relay".
+  * A Windows holder, or a Samba holder that is not the reference, is read
+    over SMB with the machine account by the idmap reference that
+    samba-idmap-sync 0.3 names (idmap sync:reference); each descriptor is
+    written through Samba's VFS layer, as samba-tool ntacl sysvolreset does.
+    Every other Samba controller copies the reference with rsync.
+  * Without a reference (samba-idmap-sync missing, older than 0.3, or failing),
+    or with "sysvol pull:method = smb", a controller reads the holder over SMB.
+  * Guards: a source with no policy in Policies is refused; a folder that
+    cannot be listed keeps its entries; a file that cannot be read keeps its
+    local copy.
+  * The units are installed disabled; the package creates the SSH account,
+    its home owned by root, and this controller's ed25519 key.
+
+ -- HardenSamba <hardensamba@users.noreply.github.com>  Sat, 19 Dec 2026 14:30:00 +0100

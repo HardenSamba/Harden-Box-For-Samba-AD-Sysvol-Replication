@@ -1,20 +1,54 @@
-name: hardensamba-modulekit
-summary: Inter-module contract for the HardenSamba ecosystem and the tool that enforces
-  it.
-version: 1.0.0
+name: samba-sysvol-pull
+summary: >
+  Copies SYSVOL to every Samba domain controller with its NT and POSIX permissions,
+  from the PDC emulator holder, whether it runs Samba or Windows Server.
+version: 0.1.0
+
 language:
   primary: python
   exceptions: []
+
 installs_on:
-- domain-controller
-- member-server
-- workstation
+  - domain-controller
+
 requires:
-  samba_ad_domain: false
+  samba_ad_domain: true
+  samba_min_version: "4.22"
+  modules:
+    - name: samba-idmap-sync
+      strength: recommends
+      reason: >
+        Version 0.3 or later names the idmap reference, the only controller SYSVOL is
+        copied from with rsync. Without it, every pass reads the PDC emulator holder
+        over SMB.
   debian_packages:
-  - python3-yaml
-  - python3-jsonschema
+    - python3
+    - python3-samba
+    - rsync
+    - openssh-client
+    - openssh-server
+
 provides:
+  systemd_units:
+    - samba-sysvol-pull.service
+    - samba-sysvol-pull.timer
+    - samba-sysvol-pull-serve.socket
+    - samba-sysvol-pull-serve@.service
   commands:
-  - modulekit
-writes: {}
+    - samba-sysvol-pull
+
+writes:
+  config_dir: /etc/hardensamba/samba-sysvol-pull/
+  paths:
+    - /var/lib/samba/sysvol
+    - /var/lib/samba/private/idmap.ldb
+    - /var/lib/samba-sysvol-pull-ssh
+    - /run/samba-sysvol-pull
+    - /run/lock/samba-sysvol-pull.lock
+    - /usr/lib/systemd/system/samba-sysvol-pull.service
+    - /usr/lib/systemd/system/samba-sysvol-pull.timer
+    - /usr/lib/systemd/system/samba-sysvol-pull-serve.socket
+    - /usr/lib/systemd/system/samba-sysvol-pull-serve@.service
+  service_accounts:
+    - samba-sysvol-pull
+  directory_objects: []

@@ -1,0 +1,15 @@
+[Unit]
+Description=Serve this controller's SYSVOL, read-only, to the other controllers
+Documentation=man:samba-sysvol-pull(8)
+
+[Socket]
+ListenStream=/run/samba-sysvol-pull/serve.sock
+SocketUser=root
+SocketGroup=samba-sysvol-pull
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target

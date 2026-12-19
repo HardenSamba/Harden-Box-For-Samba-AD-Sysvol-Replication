@@ -1,0 +1,13 @@
+[Unit]
+Description=Copy SYSVOL to this controller, with its permissions
+Documentation=man:samba-sysvol-pull(8)
+After=samba-ad-dc.service samba-idmap-sync.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/samba/private/sam.ldb
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/samba-sysvol-pull run
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min
