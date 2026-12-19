@@ -22,12 +22,15 @@ if [ -z "$idmap" ] || dpkg --compare-versions "$idmap" lt 0.3; then
          "read SYSVOL over SMB from the PDC emulator holder, never with rsync" >&2
 fi
 
-site=$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib", vars={"base": "/usr/local"}))')
+# The default purelib: /usr/local/lib/python3.X/dist-packages on Debian.
+site=$(python3 -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
 install -d "$site"
 rm -rf "$site/samba_sysvol_pull"
 cp -r "$here/src/samba_sysvol_pull" "$site/"
 find "$site/samba_sysvol_pull" -name __pycache__ -prune -exec rm -rf {} +
 install -m 0755 "$here/bin/samba-sysvol-pull" /usr/sbin/samba-sysvol-pull
+(cd / && python3 -I -c 'import samba_sysvol_pull') \
+    || { echo "python3 cannot import samba_sysvol_pull from $site" >&2; exit 1; }
 install -d -m 0755 "$conf"
 [ -e "$conf/rsyncd.conf" ] || install -m 0644 "$here/conf/rsyncd.conf" "$conf/rsyncd.conf"
 install -d -m 0755 /etc/systemd/system /etc/sysusers.d /etc/tmpfiles.d
