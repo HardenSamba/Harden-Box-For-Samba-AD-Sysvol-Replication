@@ -30,6 +30,7 @@ find "$site/samba_sysvol_pull" -name __pycache__ -prune -exec rm -rf {} +
 install -m 0755 "$here/bin/samba-sysvol-pull" /usr/sbin/samba-sysvol-pull
 install -d -m 0755 "$conf"
 [ -e "$conf/rsyncd.conf" ] || install -m 0644 "$here/conf/rsyncd.conf" "$conf/rsyncd.conf"
+install -d -m 0755 /etc/systemd/system /etc/sysusers.d /etc/tmpfiles.d
 install -m 0644 "$here"/systemd/* /etc/systemd/system/
 install -m 0644 "$here/debian/samba-sysvol-pull.sysusers" /etc/sysusers.d/samba-sysvol-pull.conf
 install -m 0644 "$here/debian/samba-sysvol-pull.tmpfiles" /etc/tmpfiles.d/samba-sysvol-pull.conf
@@ -38,7 +39,7 @@ systemd-tmpfiles --create /etc/tmpfiles.d/samba-sysvol-pull.conf
 [ -e "$conf/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' \
     -C "samba-sysvol-pull@$(hostname -f 2>/dev/null || hostname)" -f "$conf/id_ed25519"
 [ -e "$conf/known_hosts" ] || install -m 0644 /dev/null "$conf/known_hosts"
-[ -d /run/systemd/system ] && systemctl daemon-reload
+if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
 
 echo "Installed. Public key of this controller:"
 cat "$conf/id_ed25519.pub"
