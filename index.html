@@ -21,10 +21,11 @@
       <li>Version 0.1.0</li>
       <li>Debian 13</li>
       <li>Samba 4.22 or later</li>
-      <li>Debian package</li>
+      <li>Signed APT archive</li>
     </ul>
     <p class="actions">
-      <a class="button primary" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/tag/v0.1.0">Download 0.1.0</a>
+      <a class="button primary" href="#install">Install with apt</a>
+      <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/tag/v0.1.0">Download 0.1.0</a>
       <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/blob/main/docs/deployment.md">Deployment guide</a>
       <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication">Source</a>
     </p>
@@ -73,7 +74,7 @@
   <h2>How it works</h2>
   <p>Files always originate on the holder of the PDC emulator role, where GPMC edits
     policies. Every Samba controller runs the same pass every 5 minutes: it reads the holder
-    from its local directory, asks <a href="https://github.com/HardenSamba/samba-idmap-sync">samba-idmap-sync</a>
+    from its local directory, asks <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-idmap-sync">samba-idmap-sync</a>
     which Samba controller is the idmap reference, and chooses where to read.</p>
 
   <div class="diagrams">
@@ -175,27 +176,49 @@
   <h2>Install</h2>
   <p>On every Samba domain controller — nothing goes on Windows controllers. Prerequisites:
     Debian 13, Samba 4.22 or later as an AD DC, and
-    <a href="https://github.com/HardenSamba/samba-idmap-sync">samba-idmap-sync</a> 0.3 or later
+    <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-idmap-sync">samba-idmap-sync</a> 0.3 or later
     (recommended; required for the rsync relay when the PDC emulator runs Windows).</p>
+  <h3>From the APT archive</h3>
+  <p>Every release is published in a signed APT archive for Debian 13, at
+    <code>https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt</code>;
+    once it is declared, <code>apt upgrade</code> brings each new release. As root:</p>
   <ol class="steps">
     <li>
-      <p>Download the package and its checksum, and check it:</p>
-      <pre><code>curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.0/samba-sysvol-pull_0.1.0_all.deb
-curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.0/SHA256SUMS
-sha256sum -c SHA256SUMS</code></pre>
-      <p class="note">SHA-256 of 0.1.0: <code class="hash">14dbe0dd301590af832cbe7b6dce119dc27da4e3645ed8a7ce494480ca9a35e4</code></p>
+      <p>Fetch the archive's key and print its fingerprint:</p>
+      <pre><code>apt install ca-certificates curl gpg
+curl -fsSLo /tmp/hardensamba-samba-sysvol-pull.gpg https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt/hardensamba-samba-sysvol-pull.gpg
+gpg --show-keys --with-colons /tmp/hardensamba-samba-sysvol-pull.gpg | awk -F: '/^fpr:/ { print $10; exit }'</code></pre>
+      <p class="note">Go on only if it prints <code class="hash">891FBB474EB13BDC7A70FEE631A7864558F010CC</code>,
+        the key that expires on 18 December 2031, as the
+        <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication#installation">README</a>
+        gives it; otherwise delete the file.</p>
     </li>
     <li>
-      <p>Install it as root:</p>
-      <pre><code>apt install ./samba-sysvol-pull_0.1.0_all.deb</code></pre>
+      <p>Install the key, declare the archive in its own file of
+        <code>/etc/apt/sources.list.d</code>, and install the package:</p>
+      <pre><code>install -m 0644 /tmp/hardensamba-samba-sysvol-pull.gpg /usr/share/keyrings/hardensamba-samba-sysvol-pull.gpg
+echo "deb [signed-by=/usr/share/keyrings/hardensamba-samba-sysvol-pull.gpg] https://hardensamba.github.io/Harden-Box-For-Samba-AD-Sysvol-Replication/apt trixie main" \
+  &gt; /etc/apt/sources.list.d/samba-sysvol-pull.list
+apt update
+apt install samba-sysvol-pull</code></pre>
       <p>The package installs the command, its man page and four units, all disabled; it
-        creates the SSH account <code>samba-sysvol-pull</code> and this controller's ed25519 key.</p>
+        creates the SSH account <code>samba-sysvol-pull</code> and this controller's ed25519 key.
+        apt checks the signature's date against the clock: a controller whose clock runs
+        behind refuses a release signed in the last minutes.</p>
     </li>
     <li>
       <p>See what this controller will do:</p>
       <pre><code>samba-sysvol-pull role</code></pre>
     </li>
   </ol>
+  <h3>From a release's package</h3>
+  <p>Without the archive, download the package and its checksum, check it, and install it
+    as root:</p>
+  <pre><code>curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.0/samba-sysvol-pull_0.1.0_all.deb
+curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.0/SHA256SUMS
+sha256sum -c SHA256SUMS
+apt install ./samba-sysvol-pull_0.1.0_all.deb</code></pre>
+  <p class="note">SHA-256 of 0.1.0: <code class="hash">14dbe0dd301590af832cbe7b6dce119dc27da4e3645ed8a7ce494480ca9a35e4</code></p>
 </section>
 
 <section id="deploy">
@@ -271,7 +294,7 @@ sha256sum -c SHA256SUMS</code></pre>
       <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication">Source</a> ·
       <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases">Releases</a> ·
       <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/blob/main/docs/design.md">Design</a> ·
-      <a href="https://github.com/HardenSamba/samba-idmap-sync">samba-idmap-sync</a></p>
+      <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-idmap-sync">samba-idmap-sync</a></p>
   </div>
 </footer>
 
