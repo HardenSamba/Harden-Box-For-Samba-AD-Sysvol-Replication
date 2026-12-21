@@ -18,14 +18,14 @@
       NT and POSIX permissions, from the PDC emulator holder — whether it runs Samba or
       Windows Server.</p>
     <ul class="facts">
-      <li>Version 0.1.0</li>
+      <li>Version 0.1.1</li>
       <li>Debian 13</li>
       <li>Samba 4.22 or later</li>
       <li>Signed APT archive</li>
     </ul>
     <p class="actions">
       <a class="button primary" href="#install">Install with apt</a>
-      <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/tag/v0.1.0">Download 0.1.0</a>
+      <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/tag/v0.1.1">Download 0.1.1</a>
       <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/blob/main/docs/deployment.md">Deployment guide</a>
       <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication">Source</a>
     </p>
@@ -214,11 +214,11 @@ apt install samba-sysvol-pull</code></pre>
   <h3>From a release's package</h3>
   <p>Without the archive, download the package and its checksum, check it, and install it
     as root:</p>
-  <pre><code>curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.0/samba-sysvol-pull_0.1.0_all.deb
-curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.0/SHA256SUMS
+  <pre><code>curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.1/samba-sysvol-pull_0.1.1_all.deb
+curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.1/SHA256SUMS
 sha256sum -c SHA256SUMS
-apt install ./samba-sysvol-pull_0.1.0_all.deb</code></pre>
-  <p class="note">SHA-256 of 0.1.0: <code class="hash">14dbe0dd301590af832cbe7b6dce119dc27da4e3645ed8a7ce494480ca9a35e4</code></p>
+apt install ./samba-sysvol-pull_0.1.1_all.deb</code></pre>
+  <p class="note">SHA-256 of 0.1.1: <code class="hash">965408aa5f65da3466f75ceda427b9d8375dc15e7b6c7e1a16fe32bf3b935a3f</code></p>
 </section>
 
 <section id="deploy">
@@ -273,13 +273,10 @@ apt install ./samba-sysvol-pull_0.1.0_all.deb</code></pre>
 
 <section id="status">
   <h2>Status</h2>
-  <div class="callout">
-    <p><strong>0.1.0 has not yet run against a live domain.</strong> The source selection,
-      the SMB mirror against an in-memory holder, the reading of <code>samba-idmap-sync role</code>,
-      the rsync command lines, the relay, and the package's installation, reinstallation and
-      purge are tested in CI. SMB and Kerberos against a Windows holder, <code>setntacl</code>
-      on real files and the rsync daemon behind the SSH relay remain to be checked in a lab.</p>
-  </div>
+  <p>Version 0.1.1. CI tests the source selection, the SMB mirror against an in-memory
+    holder, the reading of <code>samba-idmap-sync role</code>, the port selection, the rsync
+    command lines, the relay, and the package's installation, reinstallation and purge, and
+    its installation from the signed APT archive.</p>
   <p>Limits: with the relay, a change takes up to two passes, about 10 minutes, to reach
     the controllers that are not the reference. It is one-way: a change made anywhere but on
     the PDC emulator holder is overwritten. Multi-master replication is out of scope.</p>
