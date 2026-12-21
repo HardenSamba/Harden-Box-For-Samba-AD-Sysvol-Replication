@@ -1,3 +1,19 @@
+samba-sysvol-pull (0.1.1) unstable; urgency=medium
+
+  * The rsync method no longer reads samba-idmap-sync's options from
+    smb.conf. Its sshd port is "sysvol pull:ssh port", else the ssh port in
+    the "samba-idmap-sync role" line the pass already reads, else the port
+    the local sshd listens on (sshd -T), else 22. samba-idmap-sync 0.3 gives
+    its "idmap sync:ssh port" there, so nothing changes with it;
+    samba-idmap-sync 0.4 keeps its settings in its own file and gives the
+    "ssh port" set there, if any.
+  * A "sysvol pull:ssh port" that is not a port number is reported, and
+    samba-idmap-sync's port is used in its place instead of 22.
+  * "samba-sysvol-pull role" prints the sshd port of an rsync pass and where
+    it comes from; a pass logs it, and a failed Policies listing names it.
+
+ -- HardenSamba <hardensamba@users.noreply.github.com>  Mon, 21 Dec 2026 23:43:56 +0100
+
 samba-sysvol-pull (0.1.0) unstable; urgency=medium
 
   * First release. Every Samba domain controller copies SYSVOL, one way and

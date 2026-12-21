@@ -52,8 +52,9 @@ version can take that long to appear, and an `apt update` in those minutes can
 fail with a size or Hash Sum mismatch, when it gets the new `InRelease` with a
 cached index; it clears once the cache expires (deployment.md, section 11).
 
-A release made before `apt.yml` existed, such as 0.1.0, was never published.
-Publish such a release by hand, from `main`, through
+A release made before `apt.yml` existed, such as 0.1.0, is not put into the
+archive by its own run. Publish such a release by hand (0.1.0 was, on
+19 December 2026), from `main`, through
 [`.github/workflows/apt-dispatch.yml`](../.github/workflows/apt-dispatch.yml),
 which calls `apt.yml` the same way:
 
