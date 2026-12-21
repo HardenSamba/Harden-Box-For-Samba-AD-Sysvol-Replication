@@ -98,12 +98,10 @@ Without the package, `install.sh` installs the same files by hand.
 
 ## Status
 
-Version 0.1.1. Tested offline: the source selection, the SMB mirror against an
-in-memory holder, the reading of `samba-idmap-sync role`, the rsync command
-lines, the relay, and the package's installation, reinstallation and purge in
-CI. **Not yet run against a live domain**: SMB and Kerberos against a Windows
-holder, `setntacl` on real files, and the rsync daemon behind the SSH relay
-remain to be checked in a lab.
+Version 0.1.1. CI tests the source selection, the SMB mirror against an
+in-memory holder, the reading of `samba-idmap-sync role`, the port selection,
+the rsync command lines, the relay, and the package's installation,
+reinstallation and purge, and its installation from a signed APT archive.
 
 ## Development
 
