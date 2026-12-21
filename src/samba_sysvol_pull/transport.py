@@ -18,12 +18,12 @@ def ssh_command(port: int) -> list[str]:
 
 
 # The rsync pass: content, xattrs (security.NTACL), POSIX ACLs and numeric owners,
-# from the source's read-only daemon module, reached over SSH.
-def rsync_command(host: str, realm: str, local_root: str, settings: Settings,
+# from the source's read-only daemon module, reached over SSH on the given port.
+def rsync_command(host: str, port: int, realm: str, local_root: str, settings: Settings,
                   dry_run: bool, full: bool) -> list[str]:
     command = [RSYNC, "--archive", "--xattrs", "--acls", "--numeric-ids",
                "--delete-after", "--delay-updates", "--timeout=600", "--itemize-changes",
-               "--rsh=" + " ".join(ssh_command(settings.ssh_port))]
+               "--rsh=" + " ".join(ssh_command(port))]
     command += ["--checksum"] if full else []
     command += ["--dry-run"] if dry_run else []
     command += [f"--exclude={pattern}" for pattern in settings.excludes]
@@ -32,9 +32,9 @@ def rsync_command(host: str, realm: str, local_root: str, settings: Settings,
 
 
 # The listing of the source's Policies folder, read before anything changes here.
-def policies_command(host: str, realm: str, settings: Settings) -> list[str]:
+def policies_command(host: str, port: int, realm: str) -> list[str]:
     return [RSYNC, "--list-only", "--timeout=60",
-            "--rsh=" + " ".join(ssh_command(settings.ssh_port)),
+            "--rsh=" + " ".join(ssh_command(port)),
             f"{host}::{RSYNC_MODULE}/{realm}/Policies/"]
 
 

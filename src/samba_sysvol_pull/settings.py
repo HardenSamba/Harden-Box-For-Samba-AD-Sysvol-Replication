@@ -6,18 +6,18 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from .constants import DEFAULT_EXCLUDES, IDMAP_SSH_PORT, OPTION
+from .constants import DEFAULT_EXCLUDES, OPTION
 
 METHODS = ("auto", "smb")
-DEFAULT_PORT = 22
 
 
 # The options of the [global] section, with the reason for every value that fell
-# back to its default.
+# back to its default. ssh_port is None when "sysvol pull:ssh port" is not set:
+# the port samba-idmap-sync uses is then taken (ssh_port.choose).
 @dataclass(frozen=True)
 class Settings:
     method: str = "auto"
-    ssh_port: int = DEFAULT_PORT
+    ssh_port: int | None = None
     excludes: tuple[str, ...] = DEFAULT_EXCLUDES
     problems: tuple[str, ...] = ()
 
@@ -33,18 +33,16 @@ def method(lp: Any) -> tuple[str, str | None]:
     return "auto", f"{OPTION}method = {text!r} is not one of {', '.join(METHODS)}; auto is used"
 
 
-# The sshd port of the other controllers: "sysvol pull:ssh port", else
-# samba-idmap-sync's, since both reach the same sshd, else 22.
-def ssh_port(lp: Any) -> tuple[int, str | None]:
-    for name in (OPTION + "ssh port", IDMAP_SSH_PORT):
-        text = lp.get(name)
-        if text is None:
-            continue
-        value = str(text).strip()
-        if value.isdigit() and 0 < int(value) < 65536:
-            return int(value), None
-        return DEFAULT_PORT, f"{name} = {text!r} is not a port number; 22 is used"
-    return DEFAULT_PORT, None
+# "sysvol pull:ssh port", or None and the reason the value given was not used.
+def ssh_port(lp: Any) -> tuple[int | None, str | None]:
+    name = OPTION + "ssh port"
+    text = lp.get(name)
+    if text is None:
+        return None, None
+    value = str(text).strip()
+    if value.isascii() and value.isdigit() and 0 < int(value) < 65536:
+        return int(value), None
+    return None, f"{name} = {text!r} is not a port number; samba-idmap-sync's port is used"
 
 
 # The names and patterns neither copied nor deleted.

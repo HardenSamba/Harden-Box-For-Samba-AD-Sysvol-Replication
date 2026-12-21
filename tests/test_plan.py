@@ -66,3 +66,13 @@ def test_never_rsync_from_a_windows_holder() -> None:
 def test_method_smb() -> None:
     for holder in (WINDOWS, SAMBA):
         assert chosen(holder, NAMED, Settings(method="smb")) == ("smb", holder.host)
+
+
+# Both rsync plans carry samba-idmap-sync's ssh port, the one of its role line.
+def test_rsync_carries_the_idmap_sync_port() -> None:
+    holder_is_reference = Reference("dc1.example.lan", False, "pdc", 2200)
+    assert choose(SAMBA, holder_is_reference, None, Settings()).idmap_port == 2200
+    named = Reference("dc3.example.lan", False, "setting", None)
+    assert choose(WINDOWS, named, None, Settings()).idmap_port is None
+    relayed = Reference("dc3.example.lan", False, "setting", 2222)
+    assert choose(WINDOWS, relayed, None, Settings()).idmap_port == 2222

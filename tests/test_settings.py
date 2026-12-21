@@ -7,10 +7,10 @@ from samba_sysvol_pull import settings
 from samba_sysvol_pull.constants import DEFAULT_EXCLUDES
 
 
-# Nothing set: auto, port 22, the default exclusions, no problem.
+# Nothing set: auto, no port of our own, the default exclusions, no problem.
 def test_defaults() -> None:
     read = settings.read(FakeLp())
-    assert (read.method, read.ssh_port, read.problems) == ("auto", 22, ())
+    assert (read.method, read.ssh_port, read.problems) == ("auto", None, ())
     assert read.excludes == DEFAULT_EXCLUDES
 
 
@@ -29,10 +29,18 @@ def test_unknown_method() -> None:
     assert len(read.problems) == 1
 
 
-# The ssh port falls back to samba-idmap-sync's, which a value of our own overrides.
-def test_ssh_port_falls_back_to_idmap_sync() -> None:
-    assert settings.read(FakeLp({"idmap sync:ssh port": "2200"})).ssh_port == 2200
+# samba-idmap-sync's former smb.conf option is no longer read: its port comes from
+# its role line (ssh_port.choose).
+def test_idmap_sync_option_is_not_read() -> None:
+    read = settings.read(FakeLp({"idmap sync:ssh port": "2200"}))
+    assert (read.ssh_port, read.problems) == (None, ())
     both = FakeLp({"idmap sync:ssh port": "2200", "sysvol pull:ssh port": "2222"})
     assert settings.read(both).ssh_port == 2222
-    wrong = settings.read(FakeLp({"idmap sync:ssh port": "ssh"}))
-    assert (wrong.ssh_port, len(wrong.problems)) == (22, 1)
+
+
+# A port of our own that is no port number is reported and left out.
+def test_wrong_ssh_port() -> None:
+    for text in ("ssh", "0", "65536", "²", "-1"):
+        wrong = settings.read(FakeLp({"sysvol pull:ssh port": text}))
+        assert wrong.ssh_port is None
+        assert len(wrong.problems) == 1 and "samba-idmap-sync's port" in wrong.problems[0]

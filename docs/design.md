@@ -46,13 +46,14 @@ then chooses (`plan.choose`):
    directory, its server object (`dNSHostName`) and its computer object
    (`operatingSystem`);
 2. the idmap reference, from `samba-idmap-sync role`, whose JSON line carries
-   `holder`, `holds` and, from version 0.3, `source`.
+   `holder` and `holds`, `source` from version 0.3, and `settings`, whose
+   `ssh_port` the rsync method uses (section 4).
 
 | Holder | Reference | This controller | Method | Source |
 |---|---|---|---|---|
 | this controller | any | — | none | — |
 | Samba | the holder (default) | other | rsync | holder |
-| Windows | named (`idmap sync:reference`) | the reference | smb | holder |
+| Windows | named (`reference`) | the reference | smb | holder |
 | Windows | named | other | rsync | reference |
 | Samba, `reference priority = reference` | named | the reference | smb | holder |
 | Samba, `reference priority = reference` | named | other | rsync | reference |
@@ -79,14 +80,20 @@ reference: mappings first, files second. If it fails, no file is copied.
 
 ### 3.2 Reading the reference
 
-The module runs `samba-idmap-sync role` rather than reading `smb.conf` itself,
-so that both modules always agree on the reference and share its checks: a name
-that is no Samba controller of the domain is refused there. A line without
-`source` comes from a version before 0.3, which does not know about Windows
-holders, and is treated as no reference. When there is no reference (the tool is
-missing, too old, or its reading fails, for example with a Windows holder and no
-`idmap sync:reference`), the pass reads the holder over SMB and says why in the
-journal.
+The module runs `samba-idmap-sync role` rather than reading samba-idmap-sync's
+configuration itself, so that both modules always agree on the reference and
+share its checks: a name that is no Samba controller of the domain is refused
+there. That configuration is samba-idmap-sync's own file,
+`/etc/hardensamba/samba-idmap-sync/samba-idmap-sync.conf`, with the options
+`reference`, `reference priority` and `ssh port`; samba-idmap-sync 0.3 read the
+same options from `smb.conf`, as `idmap sync:reference` and so on. Either way,
+the role line is the same.
+
+A line without `source` comes from a version before 0.3, which does not know
+about Windows holders, and is treated as no reference. When there is no
+reference (the tool is missing, too old, or its reading fails, for example with a
+Windows holder and no `reference`), the pass reads the holder over SMB and says
+why in the journal.
 
 ### 3.3 Telling Windows from Samba
 
@@ -124,6 +131,23 @@ other: the rsync protocol sends both ways at once.
 `ssh` runs with `-F /dev/null`, this module's key and `known_hosts` only, and
 ed25519 host keys only. The account's home belongs to root, so the account
 cannot rewrite its own `authorized_keys`.
+
+Both modules reach the same sshd, so the port is samba-idmap-sync's unless
+`sysvol pull:ssh port` names another (`ssh_port.choose`):
+
+1. `sysvol pull:ssh port`, from `smb.conf`;
+2. else samba-idmap-sync's `ssh port`, the `settings.ssh_port` of the role line
+   the pass has already read for the reference. samba-idmap-sync 0.3 always
+   gives a number there: its `idmap sync:ssh port`, else 22;
+3. else, when that is `null` (not set in samba-idmap-sync's file), the port the
+   local sshd listens on, read with `sshd -T`, which samba-idmap-sync then uses
+   too;
+4. else 22.
+
+The module reads no option of samba-idmap-sync's from `smb.conf`: once
+samba-idmap-sync has moved to its own file, an `idmap sync:ssh port` left there
+is read by neither module. `samba-sysvol-pull role` prints the port and where it
+comes from, and a pass logs it.
 
 ## 5. The SMB method
 
@@ -169,7 +193,7 @@ Parametric options of the `[global]` section of `smb.conf`, read at every pass:
 | Option | Values | Default | Meaning |
 |---|---|---|---|
 | `sysvol pull:method` | `auto`, `smb` | `auto` | `smb` always reads the holder over SMB, past the reference. |
-| `sysvol pull:ssh port` | 1 to 65535 | `idmap sync:ssh port`, else 22 | The other controllers' sshd port. |
+| `sysvol pull:ssh port` | 1 to 65535 | samba-idmap-sync's port (section 4) | The other controllers' sshd port. |
 | `sysvol pull:exclude` | names or patterns, comma-separated | `DfsrPrivate, NtFrs_PreExisting___See_EventLog` | Neither copied nor deleted. |
 
 The module only reads `smb.conf`; it never writes it.
@@ -183,4 +207,4 @@ The module only reads `smb.conf`; it never writes it.
 - In the SMB method, change detection rests on size and time to the second;
   `run --full` compares every file by content.
 - `run -s <smb.conf>` does not apply to `samba-idmap-sync role`, which always
-  reads the default `smb.conf`.
+  reads the default `smb.conf` and its own default configuration file.
