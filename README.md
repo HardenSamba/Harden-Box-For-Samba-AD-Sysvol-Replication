@@ -98,9 +98,12 @@ Without the package, `install.sh` installs the same files by hand.
 
 ## Status
 
-Version 0.1.1. CI tests the source selection, the SMB mirror against an
-in-memory holder, the reading of `samba-idmap-sync role`, the port selection,
-the rsync command lines, the relay, and the package's installation,
+Version 0.1.1. The maintainer tested it on a lab domain whose PDC emulator
+holder runs Samba: on another controller, each pass aligned `idmap.ldb` with
+samba-idmap-sync 0.4, then copied SYSVOL from the holder with rsync over the SSH
+relay, a new policy included. CI tests the source selection, the SMB mirror
+against an in-memory holder, the reading of `samba-idmap-sync role`, the port
+selection, the rsync command lines, the relay, and the package's installation,
 reinstallation and purge, and its installation from a signed APT archive.
 
 ## Development
