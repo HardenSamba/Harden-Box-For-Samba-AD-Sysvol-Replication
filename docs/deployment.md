@@ -6,7 +6,7 @@ controller, and nothing on Windows controllers. The package changes nothing on
 its own: every unit is installed disabled, and SYSVOL is only touched once you
 run a pass or enable the timer.
 
-The examples use version 0.1.0, the domain `example.lan`, and three Samba
+The examples use version 0.1.1, the domain `example.lan`, and three Samba
 controllers `dc1`, `dc2` and `dc3`. With a Windows PDC emulator holder, `dc1` is
 the Samba controller named as idmap reference.
 
@@ -94,7 +94,7 @@ is missing.
 The release attaches the package and its checksum:
 
 ```sh
-gh release download v0.1.0 --repo HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication \
+gh release download v0.1.1 --repo HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication \
     --pattern 'samba-sysvol-pull_*_all.deb' --pattern SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
@@ -103,7 +103,7 @@ sha256sum -c SHA256SUMS
 notes too. Then copy the package to every Samba controller:
 
 ```sh
-for dc in dc1 dc2 dc3; do scp samba-sysvol-pull_0.1.0_all.deb root@$dc.example.lan:/root/; done
+for dc in dc1 dc2 dc3; do scp samba-sysvol-pull_0.1.1_all.deb root@$dc.example.lan:/root/; done
 ```
 
 ### From the source
@@ -147,7 +147,7 @@ apt install samba-sysvol-pull
 or from the release's package copied there:
 
 ```sh
-apt install ./samba-sysvol-pull_0.1.0_all.deb
+apt install ./samba-sysvol-pull_0.1.1_all.deb
 ```
 
 apt pulls in `python3-samba`, `rsync`, `openssh-client` and `openssh-server`.
@@ -321,12 +321,12 @@ the key, `known_hosts` and `authorized_keys`. Then `samba-sysvol-pull role` and
 `smb.conf`. Later versions read no option of samba-idmap-sync's from `smb.conf`:
 they take the port samba-idmap-sync uses from `samba-idmap-sync role` (design,
 section 4). With samba-idmap-sync 0.3, that is still `idmap sync:ssh port`, so
-nothing changes. With a later samba-idmap-sync, it is the `ssh port` of its own
-file, else the port sshd listens on. Check the `ssh port` line of
-`samba-sysvol-pull role` on each controller. Only samba-idmap-sync 0.3 and
-samba-sysvol-pull 0.1.0 read the `idmap sync:ssh port` line that
-samba-idmap-sync's upgrade notice asks to keep in `smb.conf`: on a controller
-that runs neither, it can be removed.
+nothing changes. With samba-idmap-sync 0.4 or later, it is the `ssh port` of its
+own file, else the port sshd listens on. Check the `ssh port` line of
+`samba-sysvol-pull role` on each controller that copies with rsync; the others
+print none. Only samba-idmap-sync before 0.4 and samba-sysvol-pull 0.1.0 read
+the `idmap sync:ssh port` line that samba-idmap-sync's upgrade notice asks to
+keep in `smb.conf`: on a controller that runs neither, it can be removed.
 
 ## 12. Rollback
 
@@ -346,6 +346,11 @@ apt install --allow-downgrades ./samba-sysvol-pull_0.1.0_all.deb
 
 Until the problem is fixed, `apt-mark hold samba-sysvol-pull` keeps
 `apt upgrade` from bringing the new version back; `apt-mark unhold` ends it.
+
+0.1.0 takes its default port from `idmap sync:ssh port`, else 22. Before going
+back to it on a controller whose `smb.conf` no longer has that line, and whose
+sshd does not listen on 22, set `sysvol pull:ssh port`; otherwise every rsync
+pass stops at the `Policies` listing, before copying anything.
 
 SYSVOL itself is not changed by a downgrade. To go back to the SYSVOL saved in
 the prerequisites, stop the timer first, then
@@ -387,7 +392,7 @@ apt update
 3. Tag the merge commit and push the tag:
 
    ```sh
-   git tag -a v0.1.0 -m "samba-sysvol-pull 0.1.0" && git push origin v0.1.0
+   git tag -a v0.1.1 -m "samba-sysvol-pull 0.1.1" && git push origin v0.1.1
    ```
 
    CI runs every check again on the tag. When they pass, its `release` job:

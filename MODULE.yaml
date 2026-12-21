@@ -2,7 +2,7 @@ name: samba-sysvol-pull
 summary: >
   Copies SYSVOL to every Samba domain controller with its NT and POSIX permissions,
   from the PDC emulator holder, whether it runs Samba or Windows Server.
-version: 0.1.0
+version: 0.1.1
 
 language:
   primary: python

@@ -87,7 +87,7 @@ of samba-idmap-sync, which this module recommends, is declared the same way
 **From a release's `.deb`**, on every Samba domain controller:
 
 ```sh
-apt install ./samba-sysvol-pull_0.1.0_all.deb
+apt install ./samba-sysvol-pull_0.1.1_all.deb
 ```
 
 The units are installed disabled. [docs/deployment.md](docs/deployment.md) is
@@ -98,7 +98,7 @@ Without the package, `install.sh` installs the same files by hand.
 
 ## Status
 
-Version 0.1.0. Tested offline: the source selection, the SMB mirror against an
+Version 0.1.1. Tested offline: the source selection, the SMB mirror against an
 in-memory holder, the reading of `samba-idmap-sync role`, the rsync command
 lines, the relay, and the package's installation, reinstallation and purge in
 CI. **Not yet run against a live domain**: SMB and Kerberos against a Windows
