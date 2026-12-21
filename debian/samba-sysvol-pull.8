@@ -40,7 +40,8 @@ from the reference, whose identifiers every controller follows.
 .TP
 .B smb
 The idmap reference, when the holder is not the reference (a Windows holder, or
-.BR "idmap sync:reference priority = reference" ),
+samba-idmap-sync's
+.BR "reference priority = reference" ),
 reads the holder's
 .B sysvol
 share with its machine account, Kerberos and SMB signing required, and writes
@@ -65,7 +66,8 @@ prints what would change and changes nothing;
 compares every file by content and rewrites every descriptor.
 .TP
 .B role
-Print the PDC emulator holder, the idmap reference and the method of the next pass.
+Print the PDC emulator holder, the idmap reference, the method of the next pass
+and, for rsync, the sshd port and where it comes from.
 .TP
 .B relay
 The forced command of the
@@ -95,18 +97,31 @@ section of
 always reads the holder over SMB.
 .TP
 .B sysvol pull:ssh port
-The other controllers' sshd port; by default
-.BR "idmap sync:ssh port" ,
-else 22.
+The other controllers' sshd port. By default, the port samba-idmap-sync uses, as
+.B samba-idmap-sync role
+gives it: its
+.BR "ssh port" ,
+else the port the local sshd listens on
+.RB ( "sshd \-T" ),
+else 22. No option of samba-idmap-sync is read from
+.IR smb.conf .
 .TP
 .B sysvol pull:exclude
 Names or patterns neither copied nor deleted, separated by commas; by default
 .B DfsrPrivate, NtFrs_PreExisting___See_EventLog.
 .PP
-With a Windows PDC emulator holder,
-.B idmap sync:reference
+With a Windows PDC emulator holder, the
+.B reference
+option of samba-idmap-sync, in
+.IR /etc/hardensamba/samba-idmap-sync/samba-idmap-sync.conf ,
 must name the same Samba controller on every controller (see
 .BR samba-idmap-sync (8)).
+samba-idmap-sync 0.3 read its options from
+.I smb.conf
+instead, as
+.B idmap sync:reference
+and
+.BR "idmap sync:ssh port" .
 .SH TRUST
 Every Samba controller can become the source, so each trusts every other. On
 each controller, add the other controllers' public keys,

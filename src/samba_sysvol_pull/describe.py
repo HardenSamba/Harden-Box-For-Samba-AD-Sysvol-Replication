@@ -18,7 +18,8 @@ def holder_line(holder: Holder) -> str:
 def reference_line(reference: Reference | None, unknown: str | None) -> str:
     if reference is None:
         return f"idmap reference: none ({unknown})"
-    origin = "idmap sync:reference" if reference.source == "setting" else "the PDC emulator holder"
+    origin = ("samba-idmap-sync's reference option" if reference.source == "setting"
+              else "the PDC emulator holder")
     mine = ", this controller" if reference.holds else ""
     return f"idmap reference: {reference.host} ({origin}{mine})"
 
@@ -28,3 +29,8 @@ def plan_line(chosen: Plan) -> str:
     if chosen.method == "none":
         return f"method: none, {chosen.why}"
     return f"method: {chosen.method} from {chosen.host}, {chosen.why}"
+
+
+# The sshd port of an rsync pass and where it comes from.
+def port_line(port: int, origin: str) -> str:
+    return f"ssh port: {port} ({origin})"

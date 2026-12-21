@@ -18,11 +18,14 @@ On every Samba domain controller:
 - [ ] samba-idmap-sync 0.3 or later, installed, its trust set up and its service
       running: `samba-idmap-sync status` succeeds. Without it, the module still
       works, but every controller reads the holder over SMB.
-- [ ] With a Windows PDC emulator holder: the same `idmap sync:reference` on
-      every controller, naming a Samba controller, and
+- [ ] With a Windows PDC emulator holder: the same `reference` on every
+      controller, naming a Samba controller, in samba-idmap-sync's
+      configuration file, `/etc/hardensamba/samba-idmap-sync/samba-idmap-sync.conf`
+      (samba-idmap-sync 0.3: `idmap sync:reference` in `smb.conf`), and
       `samba-idmap-sync role` printing it.
 - [ ] sshd reachable from the other Samba controllers, on the port
-      samba-idmap-sync uses.
+      samba-idmap-sync uses (its `ssh port`, else the port sshd listens on), or
+      on the one `sysvol pull:ssh port` names in `smb.conf`.
 - [ ] The controllers' DNS names resolve, and their clocks agree (Kerberos).
 - [ ] A copy of SYSVOL, with its extended attributes and ACLs:
 
@@ -165,13 +168,15 @@ Check:
 samba-sysvol-pull role
 ```
 
-It prints the PDC emulator holder, the idmap reference and the method this
-controller will use, for example on `dc2` with a Windows holder:
+It prints the PDC emulator holder, the idmap reference, the method this
+controller will use and, for rsync, the sshd port and where it comes from, for
+example on `dc2` with a Windows holder:
 
 ```text
 PDC emulator holder: win1.example.lan (windows, Windows Server 2022 Standard)
-idmap reference: dc1.example.lan (idmap sync:reference)
+idmap reference: dc1.example.lan (samba-idmap-sync's reference option)
 method: rsync from dc1.example.lan, from the idmap reference, which brings SYSVOL from the holder
+ssh port: 22 (samba-idmap-sync's ssh port)
 local SYSVOL: /var/lib/samba/sysvol/example.lan
 ```
 
@@ -279,8 +284,8 @@ systemctl disable --now samba-sysvol-pull.timer
 
 - **The PDC emulator role moves**: nothing to do. The next pass on every
   controller follows the new holder.
-- **The idmap reference changes**: change `idmap sync:reference` as the
-  samba-idmap-sync documentation says; the next pass follows.
+- **The idmap reference changes**: change samba-idmap-sync's `reference` as
+  its documentation says; the next pass follows.
 - **A Samba controller is added**: install the package on it, add its key to
   every other controller's `authorized_keys` and every other key to its own,
   update every `known_hosts`, then follow phases 3 to 6 on it.
@@ -311,6 +316,17 @@ progress, and starts again the units that were running. An edited
 `rsyncd.conf` is kept (dpkg asks when the new version changes it too), as are
 the key, `known_hosts` and `authorized_keys`. Then `samba-sysvol-pull role` and
 `journalctl -u samba-sysvol-pull.service` after the next pass.
+
+**From 0.1.0.** 0.1.0 took its default sshd port from `idmap sync:ssh port` in
+`smb.conf`. Later versions read no option of samba-idmap-sync's from `smb.conf`:
+they take the port samba-idmap-sync uses from `samba-idmap-sync role` (design,
+section 4). With samba-idmap-sync 0.3, that is still `idmap sync:ssh port`, so
+nothing changes. With a later samba-idmap-sync, it is the `ssh port` of its own
+file, else the port sshd listens on. Check the `ssh port` line of
+`samba-sysvol-pull role` on each controller. Only samba-idmap-sync 0.3 and
+samba-sysvol-pull 0.1.0 read the `idmap sync:ssh port` line that
+samba-idmap-sync's upgrade notice asks to keep in `smb.conf`: on a controller
+that runs neither, it can be removed.
 
 ## 12. Rollback
 

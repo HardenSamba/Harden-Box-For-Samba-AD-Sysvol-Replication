@@ -14,9 +14,9 @@ LISTING = (
 
 # The pass carries content, xattrs, ACLs and numeric owners, from the daemon module.
 def test_rsync_command() -> None:
-    command = transport.rsync_command("dc1.example.lan", "example.lan",
+    command = transport.rsync_command("dc1.example.lan", 2222, "example.lan",
                                       "/var/lib/samba/sysvol/example.lan",
-                                      Settings(ssh_port=2222), dry_run=True, full=False)
+                                      Settings(), dry_run=True, full=False)
     for flag in ("--archive", "--xattrs", "--acls", "--numeric-ids", "--delete-after",
                  "--delay-updates", "--dry-run", "--exclude=DfsrPrivate"):
         assert flag in command
@@ -28,14 +28,16 @@ def test_rsync_command() -> None:
 
 # --full compares by content.
 def test_full_uses_checksums() -> None:
-    command = transport.rsync_command("dc1", "example.lan", "/x", Settings(), False, True)
+    command = transport.rsync_command("dc1", 22, "example.lan", "/x", Settings(), False, True)
     assert "--checksum" in command and "--dry-run" not in command
 
 
 # The guard lists the source's Policies folder through the same daemon module.
 def test_policies_command() -> None:
-    command = transport.policies_command("dc3.example.lan", "example.lan", Settings())
+    command = transport.policies_command("dc3.example.lan", 2200, "example.lan")
     assert "--list-only" in command
+    rsh = next(argument for argument in command if argument.startswith("--rsh="))
+    assert "-p 2200" in rsh
     assert command[-1] == "dc3.example.lan::sysvol/example.lan/Policies/"
 
 

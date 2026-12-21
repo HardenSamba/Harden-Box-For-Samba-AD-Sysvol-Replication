@@ -11,12 +11,13 @@ from .settings import Settings
 
 
 # The method of a pass ("none", "rsync" or "smb"), the host the files come from
-# ("" for none), and why.
+# ("" for none), why, and for rsync samba-idmap-sync's ssh port (None: not set).
 @dataclass(frozen=True)
 class Plan:
     method: str
     host: str
     why: str
+    idmap_port: int | None = None
 
 
 # With a known reference: rsync only from the reference, whose identifiers every
@@ -26,12 +27,14 @@ def with_reference(holder: Holder, reference: Reference) -> Plan:
         return Plan("smb", holder.host, "samba-idmap-sync takes the Windows holder "
                     "for the reference; SMB needs none")
     if reference.host == holder.host:
-        return Plan("rsync", holder.host, "the PDC emulator holder is the idmap reference")
+        return Plan("rsync", holder.host, "the PDC emulator holder is the idmap reference",
+                    reference.ssh_port)
     if reference.holds:
         return Plan("smb", holder.host, "this controller is the idmap reference: it brings "
                     "SYSVOL from the holder for the other Samba controllers")
     return Plan("rsync", reference.host,
-                "from the idmap reference, which brings SYSVOL from the holder")
+                "from the idmap reference, which brings SYSVOL from the holder",
+                reference.ssh_port)
 
 
 # Files originate on the PDC emulator holder. rsync copies POSIX identifiers as they

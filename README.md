@@ -24,7 +24,7 @@ Samba controller is the idmap reference, and chooses where to read SYSVOL:
 |---|---|---|---|
 | this controller | — | none | it is the source |
 | Samba, idmap reference (the default) | any other Samba DC | `rsync` | the holder |
-| Windows | the idmap reference (`idmap sync:reference`) | `smb` | the holder |
+| Windows | the idmap reference (samba-idmap-sync's `reference`) | `smb` | the holder |
 | Windows | any other Samba DC | `rsync` | the idmap reference |
 | any, with no idmap reference known | any other Samba DC | `smb` | the holder |
 
@@ -33,6 +33,15 @@ idmap reference, whose identifiers every controller follows. `smb` reads the
 NT descriptors and writes them through Samba's VFS layer, so it needs no
 agreement on identifiers. [docs/design.md](docs/design.md) explains every case
 and the guards that keep a broken source from emptying SYSVOL.
+
+samba-idmap-sync's settings, `reference`, `reference priority` and `ssh port`,
+are in its own configuration file,
+`/etc/hardensamba/samba-idmap-sync/samba-idmap-sync.conf`; samba-idmap-sync 0.3
+still read them from `smb.conf`, as `idmap sync:reference` and so on. This
+module never reads them itself: `samba-idmap-sync role` gives it the reference
+and the port. rsync reaches the other controllers' sshd on
+`sysvol pull:ssh port`, an option of `smb.conf`, else on samba-idmap-sync's
+port, since both modules reach the same sshd.
 
 ## Installation
 

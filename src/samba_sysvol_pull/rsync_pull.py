@@ -6,7 +6,7 @@ import logging
 import os
 import subprocess
 
-from . import transport
+from . import ssh_port, transport
 from .constants import CONFIG_DIR, IDMAP_SYNC, NAME, RSYNC_MODULE
 from .domain import Domain
 from .errors import PullError
@@ -36,26 +36,31 @@ def align_idmap(dry_run: bool) -> None:
 
 # Refuses a source with no policy: a reference that never read the holder would
 # otherwise be mirrored here, deletions included.
-def check_policies(host: str, domain: Domain) -> None:
-    result = subprocess.run(transport.policies_command(host, domain.realm, domain.settings),
+def check_policies(host: str, port: int, domain: Domain) -> None:
+    result = subprocess.run(transport.policies_command(host, port, domain.realm),
                             capture_output=True, text=True, check=False)
     if result.returncode != 0:
         lines = result.stderr.strip().splitlines()
         reason = lines[-1] if lines else f"exit status {result.returncode}"
-        raise PullError(f"cannot list {domain.realm}/Policies on {host}: {reason}")
+        raise PullError(f"cannot list {domain.realm}/Policies on {host}, ssh port {port}: "
+                        f"{reason}")
     if transport.folders_listed(result.stdout) == 0:
         raise PullError(f"{host} holds no policy in {domain.realm}/Policies: refusing to "
                         "mirror what looks like an empty SYSVOL")
 
 
-# One rsync pass from the given host into the local SYSVOL folder of the realm.
-def pull(domain: Domain, host: str, dry_run: bool, full: bool) -> None:
+# One rsync pass from the given host into the local SYSVOL folder of the realm,
+# over the sshd port of this module's option, else samba-idmap-sync's.
+def pull(domain: Domain, host: str, idmap_port: int | None, dry_run: bool,
+         full: bool) -> None:
     check_keys()
+    port, origin = ssh_port.choose(domain.settings.ssh_port, idmap_port)
     align_idmap(dry_run)
-    check_policies(host, domain)
-    command = transport.rsync_command(host, domain.realm, domain.local_root,
+    check_policies(host, port, domain)
+    command = transport.rsync_command(host, port, domain.realm, domain.local_root,
                                       domain.settings, dry_run, full)
-    LOG.info("rsync from %s::%s/%s/", host, RSYNC_MODULE, domain.realm)
+    LOG.info("rsync from %s::%s/%s/ over ssh port %d (%s)", host, RSYNC_MODULE,
+             domain.realm, port, origin)
     result = subprocess.run(command, check=False)
     if result.returncode == 24:
         LOG.warning("some files vanished on %s during the transfer; "

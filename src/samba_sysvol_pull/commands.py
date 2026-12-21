@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from . import describe, plan, reference, rsync_pull, smb_pull
+from . import describe, plan, reference, rsync_pull, smb_pull, ssh_port
 from .constants import EXIT_OK, NAME
 from .domain import Domain
 from .holder import Holder, find
@@ -19,15 +19,20 @@ def warn(domain: Domain) -> None:
         LOG.warning("%s", problem)
 
 
-# Prints the holder, the idmap reference and where this controller reads SYSVOL.
+# Prints the holder, the idmap reference, where this controller reads SYSVOL and,
+# for rsync, over which sshd port.
 def role(configfile: str | None) -> int:
     domain = Domain(configfile)
     warn(domain)
     holder = find(domain.samdb)
     found, unknown = reference.read()
+    chosen = plan.choose(holder, found, unknown, domain.settings)
     print(describe.holder_line(holder))
     print(describe.reference_line(found, unknown))
-    print(describe.plan_line(plan.choose(holder, found, unknown, domain.settings)))
+    print(describe.plan_line(chosen))
+    if chosen.method == "rsync":
+        port, origin = ssh_port.choose(domain.settings.ssh_port, chosen.idmap_port)
+        print(describe.port_line(port, origin))
     print(f"local SYSVOL: {domain.local_root}")
     return EXIT_OK
 
@@ -53,7 +58,7 @@ def run(configfile: str | None, dry_run: bool, full: bool) -> int:
         LOG.info("%s", describe.holder_line(holder))
         LOG.info("%s", describe.plan_line(chosen))
         if chosen.method == "rsync":
-            rsync_pull.pull(domain, chosen.host, dry_run, full)
+            rsync_pull.pull(domain, chosen.host, chosen.idmap_port, dry_run, full)
         elif chosen.method == "smb":
             smb_pull.pull(domain, chosen.host, dry_run, full)
     return EXIT_OK
