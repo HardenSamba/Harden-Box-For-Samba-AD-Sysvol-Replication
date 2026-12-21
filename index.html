@@ -273,7 +273,11 @@ apt install ./samba-sysvol-pull_0.1.1_all.deb</code></pre>
 
 <section id="status">
   <h2>Status</h2>
-  <p>Version 0.1.1. CI tests the source selection, the SMB mirror against an in-memory
+  <p>Version 0.1.1. The maintainer tested it on a lab domain whose PDC emulator holder runs
+    Samba: on another controller, each pass aligned <code>idmap.ldb</code> with
+    samba-idmap-sync 0.4, then copied SYSVOL from the holder with rsync over the SSH relay,
+    a new policy included.</p>
+  <p>CI tests the source selection, the SMB mirror against an in-memory
     holder, the reading of <code>samba-idmap-sync role</code>, the port selection, the rsync
     command lines, the relay, and the package's installation, reinstallation and purge, and
     its installation from the signed APT archive.</p>
