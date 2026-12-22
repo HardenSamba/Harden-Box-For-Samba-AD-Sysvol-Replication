@@ -18,14 +18,14 @@
       NT and POSIX permissions, from the PDC emulator holder — whether it runs Samba or
       Windows Server.</p>
     <ul class="facts">
-      <li>Version 0.1.1</li>
+      <li>Version 0.2.0</li>
       <li>Debian 13</li>
       <li>Samba 4.22 or later</li>
       <li>Signed APT archive</li>
     </ul>
     <p class="actions">
       <a class="button primary" href="#install">Install with apt</a>
-      <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/tag/v0.1.1">Download 0.1.1</a>
+      <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/tag/v0.2.0">Download 0.2.0</a>
       <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/blob/main/docs/deployment.md">Deployment guide</a>
       <a class="button" href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication">Source</a>
     </p>
@@ -214,11 +214,11 @@ apt install samba-sysvol-pull</code></pre>
   <h3>From a release's package</h3>
   <p>Without the archive, download the package and its checksum, check it, and install it
     as root:</p>
-  <pre><code>curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.1/samba-sysvol-pull_0.1.1_all.deb
-curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.1.1/SHA256SUMS
+  <pre><code>curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.2.0/samba-sysvol-pull_0.2.0_all.deb
+curl -LO https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/download/v0.2.0/SHA256SUMS
 sha256sum -c SHA256SUMS
-apt install ./samba-sysvol-pull_0.1.1_all.deb</code></pre>
-  <p class="note">SHA-256 of 0.1.1: <code class="hash">965408aa5f65da3466f75ceda427b9d8375dc15e7b6c7e1a16fe32bf3b935a3f</code></p>
+apt install ./samba-sysvol-pull_0.2.0_all.deb</code></pre>
+  <p class="note">SHA-256 of 0.2.0: <code class="hash">a5d57db26a59a6cdb4f0dc2fb63a0820ade83b9f7dd7a044e5a7b5ef91c60981</code></p>
 </section>
 
 <section id="deploy">
@@ -237,20 +237,30 @@ apt install ./samba-sysvol-pull_0.1.1_all.deb</code></pre>
 
 <section id="configure">
   <h2>Configure</h2>
-  <p>Optional parametric options in the <code>[global]</code> section of <code>smb.conf</code>,
-    read at every pass. The module never writes <code>smb.conf</code>.</p>
+  <p>The settings are in the module's own file,
+    <code>/etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf</code>, installed with
+    every default and read at every pass. The module takes no setting from
+    <code>smb.conf</code> and never writes it.</p>
   <div class="table-wrap">
   <table>
     <thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td><code>sysvol pull:method</code></td><td><code>auto</code></td><td><code>smb</code> always reads the holder over SMB, past the reference.</td></tr>
-      <tr><td><code>sysvol pull:ssh port</code></td><td><code>idmap sync:ssh port</code>, else 22</td><td>The other controllers' sshd port.</td></tr>
-      <tr><td><code>sysvol pull:exclude</code></td><td><code>DfsrPrivate, NtFrs_PreExisting___See_EventLog</code></td><td>Names or patterns neither copied nor deleted.</td></tr>
+      <tr><td><code>method</code></td><td><code>auto</code></td><td><code>smb</code> always reads the holder over SMB, past the reference.</td></tr>
+      <tr><td><code>ssh port</code></td><td>samba-idmap-sync's port, else the one the local sshd listens on, else 22</td><td>The other controllers' sshd port.</td></tr>
+      <tr><td><code>exclude</code></td><td><code>DfsrPrivate, NtFrs_PreExisting___See_EventLog</code></td><td>Names or patterns neither copied nor deleted.</td></tr>
     </tbody>
   </table>
   </div>
-  <p>With a Windows PDC emulator holder, set the same <code>idmap sync:reference</code> on
-    every Samba controller, naming one of them.</p>
+  <p>A mistake in the file is reported in the journal and by
+    <code>samba-sysvol-pull role</code>. A pass is refused, before anything changes, when
+    the <code>exclude</code> list cannot be read, or lacks names that an old
+    <code>sysvol pull:exclude</code> in <code>smb.conf</code> still has.</p>
+  <p>Version 0.1 read <code>sysvol pull:</code> options in <code>smb.conf</code>. They are not
+    carried over: before upgrading a controller that sets any, read the
+    <a href="https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication/releases/tag/v0.2.0">release notes</a>.</p>
+  <p>With a Windows PDC emulator holder, set the same <code>reference</code> in
+    samba-idmap-sync's own file on every Samba controller, naming one of them
+    (<code>idmap sync:reference</code> in <code>smb.conf</code> with samba-idmap-sync 0.3).</p>
 </section>
 
 <section id="operate">
@@ -273,11 +283,13 @@ apt install ./samba-sysvol-pull_0.1.1_all.deb</code></pre>
 
 <section id="status">
   <h2>Status</h2>
-  <p>Version 0.1.1. The maintainer tested it on a lab domain whose PDC emulator holder runs
+  <p>Version 0.2.0. It moves the settings to the module's own file, and the SMB method now
+    keeps excluded names in a folder deleted on the holder. The rsync method copies SYSVOL as
+    in 0.1.1, which the maintainer tested on a lab domain whose PDC emulator holder runs
     Samba: on another controller, each pass aligned <code>idmap.ldb</code> with
     samba-idmap-sync 0.4, then copied SYSVOL from the holder with rsync over the SSH relay,
     a new policy included.</p>
-  <p>CI tests the source selection, the SMB mirror against an in-memory
+  <p>CI tests the configuration file, the source selection, the SMB mirror against an in-memory
     holder, the reading of <code>samba-idmap-sync role</code>, the port selection, the rsync
     command lines, the relay, and the package's installation, reinstallation and purge, and
     its installation from the signed APT archive.</p>
