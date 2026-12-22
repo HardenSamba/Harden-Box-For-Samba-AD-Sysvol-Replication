@@ -66,3 +66,37 @@ Description: copy SYSVOL to Samba domain controllers with its permissions
  other controllers reach over SSH and this controller's SSH key; the
  administrator exchanges keys between controllers and enables the units.
 
+Package: samba-sysvol-pull
+Architecture: all
+Version: 0.2.0
+Priority: optional
+Section: net
+Maintainer: HardenSamba <hardensamba@users.noreply.github.com>
+Installed-Size: 137
+Depends: systemd | systemd-standalone-sysusers | systemd-sysusers, python3:any (>= 3.11~), python3-samba, rsync, openssh-client, openssh-server
+Recommends: samba-idmap-sync (>= 0.3)
+Filename: pool/main/s/samba-sysvol-pull/samba-sysvol-pull_0.2.0_all.deb
+Size: 42084
+MD5sum: b76a26a231fa6b1157bf8464ae4eaca4
+SHA1: 73b04a6b40c58b381564e420d8a5f9ac6f77d138
+SHA256: a5d57db26a59a6cdb4f0dc2fb63a0820ade83b9f7dd7a044e5a7b5ef91c60981
+SHA512: 07b4a959b8cb6ee25e73025e33b06c47779983dc754c8914ddc95ce6071442af9bac88abb3eeffa2a850556b9d3078d601bb95555d37f0e56a73cd18daf68cd0
+Homepage: https://github.com/HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication
+Description: copy SYSVOL to Samba domain controllers with its permissions
+ Samba has no DFS-R: the Group Policy files and logon scripts in SYSVOL are
+ not replicated between domain controllers. This package copies them, one
+ way, from the holder of the PDC emulator role, where GPMC edits policies,
+ to every other Samba domain controller, keeping the NT security
+ descriptors and deriving the POSIX side from them.
+ .
+ A Samba holder is copied with rsync, extended attributes and POSIX ACLs
+ included, once samba-idmap-sync has aligned the identifiers. A Windows
+ holder is read over SMB with the machine account by the Samba controller
+ samba-idmap-sync names as reference, which every other Samba controller
+ then copies with rsync. Without samba-idmap-sync, every controller reads
+ the holder over SMB.
+ .
+ The units are installed disabled. The package creates the system account
+ other controllers reach over SSH and this controller's SSH key; the
+ administrator exchanges keys between controllers and enables the units.
+
