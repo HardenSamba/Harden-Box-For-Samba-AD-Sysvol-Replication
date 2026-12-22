@@ -166,7 +166,10 @@ comes from, and a pass logs it.
   file without its permissions. The temporary names are excluded from the rsync
   of the other controllers, and one left by an interrupted pass is deleted by
   the next.
-- Local entries the holder does not have are deleted.
+- Local entries the holder does not have are deleted, links not followed. As with
+  rsync, an excluded name inside a deleted folder stays, with the folders that lead
+  to it; and when a file on the holder has the name of such a folder, the file is
+  not copied and the pass fails.
 - Excluded by default: `DfsrPrivate`, `NtFrs_PreExisting___See_EventLog`.
 
 ### 5.1 Guards
@@ -220,12 +223,11 @@ used, and that is reported too. A byte that is not UTF-8 only spoils its own
 line, and a byte order mark is ignored. These problems do not stop a pass: `run`
 logs them as warnings in the journal, and `role` prints them.
 
-A pass deletes what the source does not have, except what `exclude` names (and
-see section 8 for a deleted folder). It is therefore refused, before anything
-changes, when that list cannot be known: a file named with `--config` that does
-not exist, a file that cannot be read (one in UTF-16, or a link to a missing file,
-included), or an `exclude` value with a byte that is not UTF-8, whose names would
-match nothing.
+A pass deletes what the source does not have, except what `exclude` names. It is
+therefore refused, before anything changes, when that list cannot be known: a file
+named with `--config` that does not exist, a file that cannot be read (one in
+UTF-16, or a link to a missing file, included), or an `exclude` value with a byte
+that is not UTF-8, whose names would match nothing.
 This is where the module is stricter than samba-idmap-sync, for which a default
 deletes nothing. An `exclude` line that is misspelt is only reported, as any
 unknown option.
@@ -268,9 +270,6 @@ are set:
   the controllers that are not the reference.
 - While the reference is down, the other controllers are not updated: their
   passes fail and say so. `method = smb` on them bridges the gap.
-- In the SMB method, `exclude` protects a name as long as its folder exists on the
-  holder: a folder the holder no longer has is deleted with everything in it,
-  excluded names included. rsync keeps such a folder and the excluded names in it.
 - In the SMB method, change detection rests on size and time to the second;
   `run --full` compares every file by content.
 - `run --config` and `run -s <smb.conf>` do not apply to `samba-idmap-sync role`,

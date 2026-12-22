@@ -5,12 +5,11 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
-import shutil
 import stat
 import tempfile
 from typing import Any
 
-from . import mirror_acl
+from . import mirror_acl, mirror_dirs
 from .constants import NAME, TMP_PREFIX
 from .entry import Entry
 from .mirror import Mirror, error, lstat, rel
@@ -33,14 +32,13 @@ def write_temp(lpath: str, data: bytes) -> str:
 
 
 # Puts a new file in place, its descriptor and time set on the new inode first, so
-# that clients never see the file without its permissions.
+# that clients never see the file without its permissions. A folder in its place goes
+# first; one that stays, for the excluded names in it, refuses the file.
 def install(mirror: Mirror, tmp: str, lpath: str, entry: Entry, sd: Any) -> None:
     mirror.acl.set(tmp, sd)
     if entry.mtime:
         os.utime(tmp, (entry.mtime, entry.mtime), follow_symlinks=False)
-    found = lstat(lpath)
-    if found is not None and stat.S_ISDIR(found.st_mode):
-        shutil.rmtree(lpath)
+    mirror_dirs.make_room(mirror, lpath)
     os.rename(tmp, lpath)
 
 
@@ -65,6 +63,11 @@ def put(mirror: Mirror, entry: Entry, lpath: str, data: bytes, sd: Any) -> bool:
 # that cannot be read keeps its local copy.
 def fetch(mirror: Mirror, entry: Entry, rpath: str, lpath: str) -> None:
     if mirror.dry_run:
+        try:
+            mirror_dirs.make_room(mirror, lpath)
+        except OSError as failure:
+            error(mirror, f"could not install {rel(mirror, lpath)}: {failure}")
+            return
         LOG.info("would copy %s", rel(mirror, lpath))
         mirror.stats.copied += 1
         return

@@ -31,6 +31,27 @@ def local(tmp_path: Path, *parts: str) -> Path:
     return tmp_path.joinpath(REALM, *parts)
 
 
+# Local files, made with their folders, in a policy the holder does not have.
+def orphan(tmp_path: Path, *files: str) -> Path:
+    root = local(tmp_path, "Policies", "{DEAD}")
+    for name in files:
+        root.joinpath(name).parent.mkdir(parents=True, exist_ok=True)
+        root.joinpath(name).write_text("x")
+    return root
+
+
+# The entries under a folder, links not followed, as sorted relative paths.
+def tree(root: Path) -> list[str]:
+    return sorted(os.path.relpath(os.path.join(top, name), root)
+                  for top, dirs, files in os.walk(root) for name in dirs + files)
+
+
+# The deletions a pass logged, in order, relative to the orphan policy.
+def deletions(caplog: pytest.LogCaptureFixture, verb: str = "deleted") -> list[str]:
+    prefix = f"{verb} Policies/{{DEAD}}"
+    return [message[len(prefix):] for message in caplog.messages if message.startswith(prefix)]
+
+
 # The temporary files left anywhere under a folder.
 def leftovers(root: Path) -> list[str]:
     return [name for _, _, files in os.walk(root) for name in files
@@ -89,6 +110,90 @@ def test_local_extras_deleted_but_excluded_names_kept(tmp_path: Path) -> None:
     assert not local(tmp_path, "Policies", "{DEAD}").exists()
     assert not local(tmp_path, "stray.txt").exists()
     assert leftovers(tmp_path) == []
+
+
+# A folder the holder no longer has goes whole when no name in it is excluded: one
+# line, one count.
+def test_deleted_folder_goes_whole(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    root = orphan(tmp_path, "GPT.INI", "Machine/Registry.pol", "User/Scripts/a.cmd")
+    stats = run(tmp_path, FakeSource(holder_tree()), FakeAcl())
+    assert not root.exists()
+    assert deletions(caplog) == [""]
+    assert (stats.deleted, stats.errors) == (1, 0)
+
+
+# An excluded name in a deleted folder stays with its content, and the folder with it;
+# the rest goes, and the next pass finds nothing to do.
+def test_excluded_name_kept_in_deleted_folder(tmp_path: Path) -> None:
+    source, acl = FakeSource(holder_tree()), FakeAcl()
+    root = orphan(tmp_path, "GPT.INI", "dfsrprivate/secret")
+    stats = run(tmp_path, source, acl)
+    assert tree(root) == ["dfsrprivate", "dfsrprivate/secret"]
+    assert (stats.deleted, stats.errors) == (1, 0)
+    stats = run(tmp_path, source, acl)
+    assert tree(root) == ["dfsrprivate", "dfsrprivate/secret"]
+    assert (stats.deleted, stats.errors) == (0, 0)
+
+
+# An excluded name deeper down keeps the folders that lead to it, and only those.
+def test_excluded_name_kept_deeper_in_deleted_folder(
+        tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    root = orphan(tmp_path, "GPT.INI", "Machine/Registry.pol", "Machine/Scripts/DfsrPrivate/a",
+                  "Machine/Scripts/b.cmd", "User/Scripts/c.cmd")
+    stats = run(tmp_path, FakeSource(holder_tree()), FakeAcl())
+    assert tree(root) == ["Machine", "Machine/Scripts", "Machine/Scripts/DfsrPrivate",
+                          "Machine/Scripts/DfsrPrivate/a"]
+    assert deletions(caplog) == ["/GPT.INI", "/Machine/Registry.pol", "/Machine/Scripts/b.cmd",
+                                 "/User"]
+    assert (stats.deleted, stats.errors) == (4, 0)
+
+
+# A dry run says what a pass would delete in such a folder, and deletes nothing.
+def test_dry_run_of_a_deleted_folder(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    root = orphan(tmp_path, "GPT.INI", "Machine/DfsrPrivate/a", "User/Scripts/c.cmd")
+    before = tree(root)
+    stats = run(tmp_path, FakeSource(holder_tree()), FakeAcl(), dry_run=True)
+    assert tree(root) == before
+    assert deletions(caplog, "would delete") == ["/GPT.INI", "/User"]
+    assert deletions(caplog) == []
+    assert (stats.deleted, stats.errors) == (2, 0)
+
+
+# A link in a deleted folder goes, and what it points at stays: the link is not
+# followed, even to find an excluded name behind it.
+def test_link_in_deleted_folder_not_followed(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.joinpath("DfsrPrivate").mkdir(parents=True)
+    outside.joinpath("file").write_text("x")
+    root = orphan(tmp_path, "GPT.INI")
+    root.joinpath("folder").symlink_to(outside)
+    root.joinpath("file").symlink_to(outside / "file")
+    stats = run(tmp_path, FakeSource(holder_tree()), FakeAcl())
+    assert not root.exists()
+    assert tree(outside) == ["DfsrPrivate", "file"]
+    assert (stats.deleted, stats.errors) == (1, 0)
+
+
+# An entry that cannot be deleted is one error, and the folders that lead to it stay;
+# the rest goes.
+def test_undeletable_entry_in_deleted_folder(tmp_path: Path,
+                                             monkeypatch: pytest.MonkeyPatch) -> None:
+    unlink = os.unlink
+
+    # Refuses one file, and deletes the others.
+    def refusing(path: str, *, dir_fd: int | None = None) -> None:
+        if os.path.basename(path) == "held":
+            raise PermissionError(1, "Operation not permitted")
+        unlink(path, dir_fd=dir_fd)
+
+    root = orphan(tmp_path, "GPT.INI", "Machine/held", "Machine/Registry.pol")
+    monkeypatch.setattr(os, "unlink", refusing)
+    stats = run(tmp_path, FakeSource(holder_tree()), FakeAcl())
+    assert tree(root) == ["Machine", "Machine/held"]
+    assert (stats.deleted, stats.errors) == (2, 1)
 
 
 # A holder without a Policies folder is refused, and nothing local is touched.
@@ -166,3 +271,19 @@ def test_file_replaced_by_folder_and_back(tmp_path: Path) -> None:
     stats = run(tmp_path, source, acl)
     assert local(tmp_path, "scripts", "logon.cmd").is_file()
     assert stats.errors == 0
+
+
+# A file does not take the place of a folder that holds an excluded name: the pass
+# fails, as rsync does, and a dry run says so.
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_file_does_not_replace_folder_with_excluded_name(tmp_path: Path, dry_run: bool) -> None:
+    source, acl = FakeSource(holder_tree()), FakeAcl()
+    run(tmp_path, source, acl)
+    target = local(tmp_path, "scripts", "logon.cmd")
+    target.unlink()
+    target.joinpath("DfsrPrivate").mkdir(parents=True)
+    target.joinpath("old.cmd").write_text("x")
+    stats = run(tmp_path, source, acl, dry_run=dry_run)
+    assert tree(target) == (["DfsrPrivate", "old.cmd"] if dry_run else ["DfsrPrivate"])
+    assert (stats.copied, stats.deleted, stats.errors) == (0, 1, 1)
+    assert leftovers(tmp_path) == []
