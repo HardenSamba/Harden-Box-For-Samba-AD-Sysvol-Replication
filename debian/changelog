@@ -1,3 +1,23 @@
+samba-sysvol-pull (0.2.0) unstable; urgency=medium
+
+  * The settings, method, ssh port and exclude, are read from the module's own
+    file, /etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf, a
+    conffile. The "sysvol pull:" options of smb.conf no longer set anything
+    and are not carried over; an upgrade from 0.1 lists the ones it finds.
+  * A mistake in the file is reported, in the journal and by
+    "samba-sysvol-pull role", with the number of a line that is not an option
+    or sets one again. The default is used in place of a wrong value.
+  * A pass is refused, before anything changes, when the exclude list is in
+    doubt: the file cannot be read, the list is not UTF-8, or smb.conf still
+    has a "sysvol pull:exclude" with names the new list lacks.
+  * The smb method keeps the excluded names in a folder the holder no longer
+    has, with the folders that lead to them, as rsync does; it deleted the
+    folder with everything in it. A file does not replace such a folder: the
+    pass fails.
+  * run and role take --config, the configuration file to read.
+
+ -- HardenSamba <hardensamba@users.noreply.github.com>  Tue, 22 Dec 2026 17:54:33 +0100
+
 samba-sysvol-pull (0.1.1) unstable; urgency=medium
 
   * The rsync method no longer reads samba-idmap-sync's options from

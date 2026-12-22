@@ -6,7 +6,7 @@ controller, and nothing on Windows controllers. The package changes nothing on
 its own: every unit is installed disabled, and SYSVOL is only touched once you
 run a pass or enable the timer.
 
-The examples use version 0.1.1, the domain `example.lan`, and three Samba
+The examples use version 0.2.0, the domain `example.lan`, and three Samba
 controllers `dc1`, `dc2` and `dc3`. With a Windows PDC emulator holder, `dc1` is
 the Samba controller named as idmap reference.
 
@@ -94,7 +94,7 @@ is missing.
 The release attaches the package and its checksum:
 
 ```sh
-gh release download v0.1.1 --repo HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication \
+gh release download v0.2.0 --repo HardenSamba/Harden-Box-For-Samba-AD-Sysvol-Replication \
     --pattern 'samba-sysvol-pull_*_all.deb' --pattern SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
@@ -103,7 +103,7 @@ sha256sum -c SHA256SUMS
 notes too. Then copy the package to every Samba controller:
 
 ```sh
-for dc in dc1 dc2 dc3; do scp samba-sysvol-pull_0.1.1_all.deb root@$dc.example.lan:/root/; done
+for dc in dc1 dc2 dc3; do scp samba-sysvol-pull_0.2.0_all.deb root@$dc.example.lan:/root/; done
 ```
 
 ### From the source
@@ -147,7 +147,7 @@ apt install samba-sysvol-pull
 or from the release's package copied there:
 
 ```sh
-apt install ./samba-sysvol-pull_0.1.1_all.deb
+apt install ./samba-sysvol-pull_0.2.0_all.deb
 ```
 
 apt pulls in `python3-samba`, `rsync`, `openssh-client` and `openssh-server`.
@@ -324,7 +324,7 @@ archive, which clears once the cache expires; run it again later. From a
 release's package:
 
 ```sh
-apt install ./samba-sysvol-pull_0.1.1_all.deb
+apt install ./samba-sysvol-pull_0.2.0_all.deb
 ```
 
 Before unpacking, the package stops the timer, the serve socket and a pass in
@@ -344,8 +344,11 @@ testparm -s 2>/dev/null | grep -iE 'sysvol[[:space:]]*pull'
 ```
 
 If it prints nothing, there is nothing to do. Otherwise the upgrade lists the
-same options, as the new file takes them, and leaves `smb.conf` as it is. Then, on
-that controller:
+same options, as the new file takes them, and leaves `smb.conf` as it is. If
+`method` or `ssh port` is among them, stop `samba-sysvol-pull.timer` before the
+upgrade and start it again after step 2: a running timer starts again with the
+upgrade, and a pass could run with the defaults before the file is edited. After
+the upgrade, on that controller:
 
 1. set the values to keep in the new file;
 2. check the method and the port with `samba-sysvol-pull role`, and with an
@@ -376,13 +379,13 @@ version it published, so `apt list -a samba-sysvol-pull` lists them and one can
 be named:
 
 ```sh
-apt install --allow-downgrades samba-sysvol-pull=0.1.0
+apt install --allow-downgrades samba-sysvol-pull=0.1.1
 ```
 
 or from its release's package:
 
 ```sh
-apt install --allow-downgrades ./samba-sysvol-pull_0.1.0_all.deb
+apt install --allow-downgrades ./samba-sysvol-pull_0.1.1_all.deb
 ```
 
 Until the problem is fixed, `apt-mark hold samba-sysvol-pull` keeps
@@ -440,7 +443,7 @@ apt update
 3. Tag the merge commit and push the tag:
 
    ```sh
-   git tag -a v0.1.1 -m "samba-sysvol-pull 0.1.1" && git push origin v0.1.1
+   git tag -a v0.2.0 -m "samba-sysvol-pull 0.2.0" && git push origin v0.2.0
    ```
 
    CI runs every check again on the tag. When they pass, its `release` job:
