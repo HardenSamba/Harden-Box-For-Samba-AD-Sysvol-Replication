@@ -1,6 +1,8 @@
 #!/bin/sh
 # Creates this controller's SSH key and an empty known_hosts. On a first
-# installation the units are left disabled (contract 4.2). After an upgrade,
+# installation the units are left disabled (contract 4.2). On an upgrade from a
+# version that read its options in smb.conf, lists the ones set there, which are no
+# longer read (design 7); smb.conf is only read, never changed. After an upgrade,
 # systemd reloads the unit files and the units preinst stopped start again.
 #
 # The account and its home come from debhelper's sysusers and tmpfiles snippets
@@ -20,8 +22,21 @@ case "$1" in
                 -f "$DIR/id_ed25519"
         fi
         [ -e "$DIR/known_hosts" ] || install -m 0644 /dev/null "$DIR/known_hosts"
+        old=
+        if [ -n "${2:-}" ] && dpkg --compare-versions "$2" lt 0.2.0~; then
+            old=$(cd / && /usr/bin/python3 -I -X utf8 -m samba_sysvol_pull.former_options 2>/dev/null) || true
+        fi
+        if [ -n "$old" ]; then
+            echo "samba-sysvol-pull: the sysvol pull: options of smb.conf are no longer read (smb.conf was" >&2
+            echo "samba-sysvol-pull: not changed). They set:" >&2
+            printf '%s\n' "$old" | sed 's/^/samba-sysvol-pull:     /' >&2
+            echo "samba-sysvol-pull: Set the values to keep in" >&2
+            echo "samba-sysvol-pull: $DIR/samba-sysvol-pull.conf, then delete the" >&2
+            echo "samba-sysvol-pull: old lines. Until then, passes that would lose an old exclude list fail." >&2
+        fi
         if [ -z "${2:-}" ]; then
-            echo "samba-sysvol-pull: the units are installed and left disabled." >&2
+            echo "samba-sysvol-pull: the units are installed and left disabled; the settings are in" >&2
+            echo "samba-sysvol-pull: $DIR/samba-sysvol-pull.conf." >&2
             echo "samba-sysvol-pull: exchange keys between controllers (man samba-sysvol-pull, TRUST), then:" >&2
             echo "samba-sysvol-pull:     systemctl enable --now samba-sysvol-pull-serve.socket samba-sysvol-pull.timer" >&2
         fi

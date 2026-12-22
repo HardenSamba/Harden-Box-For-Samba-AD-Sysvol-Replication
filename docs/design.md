@@ -58,7 +58,7 @@ then chooses (`plan.choose`):
 | Samba, `reference priority = reference` | named | the reference | smb | holder |
 | Samba, `reference priority = reference` | named | other | rsync | reference |
 | any | unknown | other | smb | holder |
-| any, `sysvol pull:method = smb` | any | other | smb | holder |
+| any, `method = smb` (section 7) | any | other | smb | holder |
 
 With a Windows holder, the idmap reference is therefore a relay: it reads the
 holder over SMB and computes the POSIX side from its own `idmap.ldb`, which is
@@ -132,10 +132,10 @@ other: the rsync protocol sends both ways at once.
 ed25519 host keys only. The account's home belongs to root, so the account
 cannot rewrite its own `authorized_keys`.
 
-Both modules reach the same sshd, so the port is samba-idmap-sync's unless
-`sysvol pull:ssh port` names another (`ssh_port.choose`):
+Both modules reach the same sshd, so the port is samba-idmap-sync's unless this
+module's own `ssh port` names another (`ssh_port.choose`):
 
-1. `sysvol pull:ssh port`, from `smb.conf`;
+1. `ssh port`, from this module's configuration file (section 7);
 2. else samba-idmap-sync's `ssh port`, the `settings.ssh_port` of the role line
    the pass has already read for the reference. samba-idmap-sync 0.3 always
    gives a number there: its `idmap sync:ssh port`, else 22;
@@ -144,9 +144,9 @@ Both modules reach the same sshd, so the port is samba-idmap-sync's unless
    too;
 4. else 22.
 
-The module reads no option of samba-idmap-sync's from `smb.conf`: once
-samba-idmap-sync has moved to its own file, an `idmap sync:ssh port` left there
-is read by neither module. `samba-sysvol-pull role` prints the port and where it
+The module reads neither samba-idmap-sync's file nor any `idmap sync:` option:
+once samba-idmap-sync has moved to its own file, an `idmap sync:ssh port` left in
+`smb.conf` is read by neither module. `samba-sysvol-pull role` prints the port and where it
 comes from, and a pass logs it.
 
 ## 5. The SMB method
@@ -188,23 +188,91 @@ comes from, and a pass logs it.
 
 ## 7. Configuration
 
-Parametric options of the `[global]` section of `smb.conf`, read at every pass:
+The module has its own configuration file,
+`/etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf`, in the directory
+contract 3.3 gives it (owner's decision, 2026-12-22, as samba-idmap-sync does
+since 0.4). The package ships it with every default, as a conffile (contract
+3.4): an administrator's changes survive upgrades, and dpkg asks before replacing
+a changed file. Samba never reads it. `run` and `role` read another file with
+`--config`.
+
+```ini
+method = auto
+ssh port =
+exclude = DfsrPrivate, NtFrs_PreExisting___See_EventLog
+```
 
 | Option | Values | Default | Meaning |
 |---|---|---|---|
-| `sysvol pull:method` | `auto`, `smb` | `auto` | `smb` always reads the holder over SMB, past the reference. |
-| `sysvol pull:ssh port` | 1 to 65535 | samba-idmap-sync's port (section 4) | The other controllers' sshd port. |
-| `sysvol pull:exclude` | names or patterns, comma-separated | `DfsrPrivate, NtFrs_PreExisting___See_EventLog` | Neither copied nor deleted. |
+| `method` | `auto`, `smb` | `auto` | `smb` always reads the holder over SMB, past the reference. |
+| `ssh port` | 1 to 65535 | samba-idmap-sync's port (section 4) | The other controllers' sshd port. |
+| `exclude` | names or patterns, separated by commas or spaces | `DfsrPrivate, NtFrs_PreExisting___See_EventLog` | Neither copied nor deleted. A list set here replaces the default one. |
 
-The module only reads `smb.conf`; it never writes it.
+The format is samba-idmap-sync's: one option per line, `option = value`. A line
+that starts with `#` or `;` is a comment; a comment after a value is not one, and
+becomes part of the value. Option names are read in any case and with any spacing
+(`SSH  Port`); an empty value is the default. A line that is not
+`option = value`, an unknown option (the old `sysvol pull:` names included) and
+an option set twice are reported with their line number, and the last value set
+is used. A `method` or an `ssh port` that is not one of the values above is
+reported and the default is used. Without the package's file, the defaults are
+used, and that is reported too. A byte that is not UTF-8 only spoils its own
+line, and a byte order mark is ignored. These problems do not stop a pass: `run`
+logs them as warnings in the journal, and `role` prints them.
+
+A pass deletes what the source does not have, except what `exclude` names (and
+see section 8 for a deleted folder). It is therefore refused, before anything
+changes, when that list cannot be known: a file named with `--config` that does
+not exist, a file that cannot be read (one in UTF-16, or a link to a missing file,
+included), or an `exclude` value with a byte that is not UTF-8, whose names would
+match nothing.
+This is where the module is stricter than samba-idmap-sync, for which a default
+deletes nothing. An `exclude` line that is misspelt is only reported, as any
+unknown option.
+
+The file is read at every pass, so a change applies to the next one, with no
+restart.
+
+The module still loads Samba's own `smb.conf`, through `LoadParm`, for what
+belongs to Samba: the role of the server, the realm, its databases, the path of
+the `[sysvol]` share, and the parameters of its SMB client and of its VFS layer.
+`-s` names another `smb.conf`. It never writes that file, and reads no setting of
+its own there.
+
+**From 0.1.** 0.1.0 and 0.1.1 read parametric options `sysvol pull:method`,
+`sysvol pull:ssh port` and `sysvol pull:exclude` in the `[global]` section of
+`smb.conf`. Nothing is carried over, as for samba-idmap-sync 0.4: the new file
+starts from the defaults, and the old lines are no longer read as settings. On an
+upgrade from 0.1, `postinst` lists the options set there, as the new file takes
+them, and asks the administrator to set the values to keep in that file, then to
+delete the old lines. `install.sh` does the same as long as there are any. Both
+read them through `LoadParm`, as 0.1 did (`samba_sysvol_pull.former_options`), so
+the files `smb.conf` includes count; neither changes `smb.conf`. Until the values
+are set:
+
+- `method` is `auto` again: with a known reference, the controller copies it with
+  rsync;
+- `ssh port` is samba-idmap-sync's again, which every rsync pass needs anyway for
+  `samba-idmap-sync sync` (section 4);
+- `exclude` is the default list again. A pass would then delete the local entries
+  only the old list kept, the one loss that setting the option again does not
+  undo. So a pass that copies is refused, before anything changes, while
+  `smb.conf` still sets `sysvol pull:exclude` with a name that `exclude` lacks
+  (`commands.check_former_excludes`). `run --dry-run` and `role` only warn. Adding
+  the names to `exclude`, or deleting the old line, ends it. This is the only use
+  the module makes of a former option, and it never takes a value from it.
 
 ## 8. Limits
 
 - With the relay, a change takes up to two passes, about 10 minutes, to reach
   the controllers that are not the reference.
 - While the reference is down, the other controllers are not updated: their
-  passes fail and say so. `sysvol pull:method = smb` on them bridges the gap.
+  passes fail and say so. `method = smb` on them bridges the gap.
+- In the SMB method, `exclude` protects a name as long as its folder exists on the
+  holder: a folder the holder no longer has is deleted with everything in it,
+  excluded names included. rsync keeps such a folder and the excluded names in it.
 - In the SMB method, change detection rests on size and time to the second;
   `run --full` compares every file by content.
-- `run -s <smb.conf>` does not apply to `samba-idmap-sync role`, which always
-  reads the default `smb.conf` and its own default configuration file.
+- `run --config` and `run -s <smb.conf>` do not apply to `samba-idmap-sync role`,
+  which always reads the default `smb.conf` and its own default configuration
+  file.

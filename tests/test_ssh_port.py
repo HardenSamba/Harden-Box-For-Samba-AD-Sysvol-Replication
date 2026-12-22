@@ -19,8 +19,8 @@ def fake_sshd(tmp_path: Path, body: str) -> str:
 
 # Our own option wins, even over samba-idmap-sync's port.
 def test_own_option_first() -> None:
-    assert ssh_port.choose(2222, 2200) == (2222, "sysvol pull:ssh port")
-    assert ssh_port.choose(2222, None) == (2222, "sysvol pull:ssh port")
+    assert ssh_port.choose(2222, 2200) == (2222, "samba-sysvol-pull's ssh port")
+    assert ssh_port.choose(2222, None) == (2222, "samba-sysvol-pull's ssh port")
 
 
 # Without it, samba-idmap-sync's port is used: both modules reach the same sshd.

@@ -5,6 +5,8 @@ samba-sysvol-pull \- copy SYSVOL to this Samba domain controller, with its permi
 .B samba-sysvol-pull
 .RB [ \-v ]
 .B run
+.RB [ \-\-config
+.IR file ]
 .RB [ \-s
 .IR smb.conf ]
 .RB [ \-n ]
@@ -12,6 +14,8 @@ samba-sysvol-pull \- copy SYSVOL to this Samba domain controller, with its permi
 .br
 .B samba-sysvol-pull
 .B role
+.RB [ \-\-config
+.IR file ]
 .RB [ \-s
 .IR smb.conf ]
 .br
@@ -49,7 +53,8 @@ each descriptor through Samba's VFS layer, as
 .B samba-tool ntacl sysvolreset
 does. A controller also reads the holder over SMB when no reference is known, or
 with
-.BR "sysvol pull:method = smb" .
+.B method = smb
+(see CONFIGURATION).
 .PP
 A source with no policy in its Policies folder is refused. A folder that cannot
 be listed keeps its local entries; a file that cannot be read keeps its local
@@ -83,32 +88,71 @@ as root.
 .B run
 and
 .B role
-must run as root.
-.SH CONFIGURATION
-Parametric options of the
-.B [global]
-section of
-.IR smb.conf :
+must run as root. They take:
 .TP
-.B sysvol pull:method = auto | smb
+.BI \-\-config " file"
+The configuration file, which must exist. Default:
+.IR /etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf .
+.TP
+.BI "\-s, \-\-configfile " smb.conf
+Samba's own configuration, for the role of the server, the realm, the databases,
+the path of the
+.B sysvol
+share and the parameters of the SMB client. Default: the one Samba uses.
+.SH CONFIGURATION
+In
+.IR /etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf ,
+which the package installs with the defaults and keeps on upgrade (a conffile).
+Samba never reads this file, and no setting of the module is read from
+.IR smb.conf .
+One option per line,
+.BR "option = value" ;
+a line that starts with
+.B #
+or
+.B ;
+is a comment, and an empty value means the default. A line that cannot be read
+and a wrong value are reported as warnings, in the journal and by
+.BR role ,
+and the default is used; an
+.B exclude
+list that is not UTF-8, and a file that cannot be read, stop the pass before
+anything changes. A change applies to the next pass.
+.TP
+.B method
 .B auto
 (the default) follows the choice above;
 .B smb
 always reads the holder over SMB.
 .TP
-.B sysvol pull:ssh port
+.B ssh port
 The other controllers' sshd port. By default, the port samba-idmap-sync uses, as
 .B samba-idmap-sync role
 gives it: its
 .BR "ssh port" ,
 else the port the local sshd listens on
 .RB ( "sshd \-T" ),
-else 22. No option of samba-idmap-sync is read from
-.IR smb.conf .
+else 22.
 .TP
+.B exclude
+Names or patterns neither copied nor deleted, separated by commas or spaces. With
+the smb method, a folder the holder no longer has is deleted with everything in it,
+these names included. By default
+.BR "DfsrPrivate, NtFrs_PreExisting___See_EventLog" .
+A list set here replaces the default one.
+.PP
+Versions 0.1.0 and 0.1.1 read these options in the
+.B [global]
+section of
+.IR smb.conf ,
+as
+.B sysvol pull:method
+and so on. Those lines no longer set anything: set the values to keep in the
+configuration file, then delete them. While
 .B sysvol pull:exclude
-Names or patterns neither copied nor deleted, separated by commas; by default
-.B DfsrPrivate, NtFrs_PreExisting___See_EventLog.
+has a name that
+.B exclude
+lacks, a pass is refused, since it would delete the entries kept so far.
 .PP
 With a Windows PDC emulator holder, the
 .B reference
@@ -138,6 +182,9 @@ and their ed25519 host keys to
 .IR /etc/hardensamba/samba-sysvol-pull/known_hosts ,
 under their DNS names: the file of samba-idmap-sync can be copied.
 .SH FILES
+.TP
+.I /etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf
+The configuration (see CONFIGURATION).
 .TP
 .I /etc/hardensamba/samba-sysvol-pull/
 This controller's key, the trusted host keys, and

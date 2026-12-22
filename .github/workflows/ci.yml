@@ -85,6 +85,8 @@ jobs:
         run: apt-get install -y ./dist/samba-sysvol-pull_*_all.deb
       - name: Check the installation
         run: sh tests/package/check_install.sh
+      - name: Check the notice of an upgrade from 0.1
+        run: sh tests/package/check_upgrade_notice.sh
       - name: Reinstall and purge
         run: sh tests/package/check_reinstall_and_purge.sh "$(ls ./dist/samba-sysvol-pull_*_all.deb)"
 
@@ -175,3 +177,9 @@ jobs:
           test "$(stat -c '%U %a' /var/lib/samba-sysvol-pull-ssh)" = "root 755"
           samba-sysvol-pull --help
           test -f /etc/hardensamba/samba-sysvol-pull/id_ed25519
+          test -f /etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf
+      - name: Install again over the options 0.1 read in smb.conf
+        run: |
+          mkdir -p /etc/samba
+          printf '[global]\n\tsysvol pull:method = smb\n' > /etc/samba/smb.conf
+          sh install.sh 2>&1 | grep -x '    method = smb'

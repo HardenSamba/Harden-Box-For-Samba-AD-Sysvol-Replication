@@ -32,7 +32,9 @@ install -m 0755 "$here/bin/samba-sysvol-pull" /usr/sbin/samba-sysvol-pull
 (cd / && python3 -I -c 'import samba_sysvol_pull') \
     || { echo "python3 cannot import samba_sysvol_pull from $site" >&2; exit 1; }
 install -d -m 0755 "$conf"
-[ -e "$conf/rsyncd.conf" ] || install -m 0644 "$here/conf/rsyncd.conf" "$conf/rsyncd.conf"
+for file in rsyncd.conf samba-sysvol-pull.conf; do
+    [ -e "$conf/$file" ] || install -m 0644 "$here/conf/$file" "$conf/$file"
+done
 install -d -m 0755 /etc/systemd/system /etc/sysusers.d /etc/tmpfiles.d
 install -m 0644 "$here"/systemd/* /etc/systemd/system/
 install -m 0644 "$here/debian/samba-sysvol-pull.sysusers" /etc/sysusers.d/samba-sysvol-pull.conf
@@ -43,6 +45,12 @@ systemd-tmpfiles --create /etc/tmpfiles.d/samba-sysvol-pull.conf
     -C "samba-sysvol-pull@$(hostname -f 2>/dev/null || hostname)" -f "$conf/id_ed25519"
 [ -e "$conf/known_hosts" ] || install -m 0644 /dev/null "$conf/known_hosts"
 if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+old=$(cd / && python3 -I -X utf8 -m samba_sysvol_pull.former_options 2>/dev/null) || true
+if [ -n "$old" ]; then
+    echo "warning: the sysvol pull: options of smb.conf are no longer read; set the values to" \
+         "keep in $conf/samba-sysvol-pull.conf, then delete the old lines. They set:" >&2
+    printf '%s\n' "$old" | sed 's/^/    /' >&2
+fi
 
 echo "Installed. Public key of this controller:"
 cat "$conf/id_ed25519.pub"

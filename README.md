@@ -34,14 +34,20 @@ NT descriptors and writes them through Samba's VFS layer, so it needs no
 agreement on identifiers. [docs/design.md](docs/design.md) explains every case
 and the guards that keep a broken source from emptying SYSVOL.
 
+This module's settings, `method`, `ssh port` and `exclude`, are in its own
+configuration file, `/etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf`,
+which every pass reads; Samba never reads it
+([docs/design.md](docs/design.md), section 7). Up to 0.1.1 they were options of
+`smb.conf`, as `sysvol pull:method` and so on, which are no longer read
+([docs/deployment.md](docs/deployment.md), section 11).
+
 samba-idmap-sync's settings, `reference`, `reference priority` and `ssh port`,
 are in its own configuration file,
 `/etc/hardensamba/samba-idmap-sync/samba-idmap-sync.conf`; samba-idmap-sync 0.3
 still read them from `smb.conf`, as `idmap sync:reference` and so on. This
 module never reads them itself: `samba-idmap-sync role` gives it the reference
-and the port. rsync reaches the other controllers' sshd on
-`sysvol pull:ssh port`, an option of `smb.conf`, else on samba-idmap-sync's
-port, since both modules reach the same sshd.
+and the port. rsync reaches the other controllers' sshd on this module's
+`ssh port`, else on samba-idmap-sync's, since both modules reach the same sshd.
 
 ## Installation
 

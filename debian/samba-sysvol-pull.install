@@ -1,5 +1,6 @@
 bin/samba-sysvol-pull usr/sbin/
 conf/rsyncd.conf etc/hardensamba/samba-sysvol-pull/
+conf/samba-sysvol-pull.conf etc/hardensamba/samba-sysvol-pull/
 systemd/samba-sysvol-pull.service usr/lib/systemd/system/
 systemd/samba-sysvol-pull.timer usr/lib/systemd/system/
 systemd/samba-sysvol-pull-serve.socket usr/lib/systemd/system/
