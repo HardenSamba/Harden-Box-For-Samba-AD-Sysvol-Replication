@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
 import stat
 
-from . import mirror_acl
+from . import mirror_acl, mirror_remove
 from .constants import NAME
 from .mirror import Mirror, error, excluded, lstat, rel
 
@@ -55,19 +54,21 @@ def delete_extras(mirror: Mirror, ldir: str, keep: set[str]) -> None:
             delete(mirror, os.path.join(ldir, name))
 
 
-# Deletes one local entry, a folder with its content, or says it would.
-def delete(mirror: Mirror, path: str) -> None:
-    if mirror.dry_run:
-        LOG.info("would delete %s", rel(mirror, path))
+# Deletes the folder found where a file goes, or says it would. Raises when it stays:
+# the file cannot take its place.
+def make_room(mirror: Mirror, lpath: str) -> None:
+    found = lstat(lpath)
+    if found is not None and stat.S_ISDIR(found.st_mode) and not delete(mirror, lpath):
+        raise OSError("the folder in its place holds excluded names, or entries that "
+                      "cannot be deleted")
+
+
+# Deletes one local entry, a folder with its content, or says it would; False when it
+# stays. A folder that goes whole is one line and one count; one that stays, for the
+# excluded names in it, gives a line and a count for each entry deleted in it.
+def delete(mirror: Mirror, path: str) -> bool:
+    gone = mirror_remove.remove(mirror, path)
+    for each in gone:
+        LOG.info("%s %s", "would delete" if mirror.dry_run else "deleted", rel(mirror, each))
         mirror.stats.deleted += 1
-        return
-    try:
-        if os.path.isdir(path) and not os.path.islink(path):
-            shutil.rmtree(path)
-        else:
-            os.unlink(path)
-    except OSError as failure:
-        error(mirror, f"cannot delete {rel(mirror, path)}: {failure}")
-        return
-    LOG.info("deleted %s", rel(mirror, path))
-    mirror.stats.deleted += 1
+    return gone == [path]
