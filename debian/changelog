@@ -10,6 +10,10 @@ samba-sysvol-pull (0.2.0) unstable; urgency=medium
   * A pass is refused, before anything changes, when the exclude list is in
     doubt: the file cannot be read, the list is not UTF-8, or smb.conf still
     has a "sysvol pull:exclude" with names the new list lacks.
+  * The smb method keeps the excluded names in a folder the holder no longer
+    has, with the folders that lead to them, as rsync does; it deleted the
+    folder with everything in it. A file does not replace such a folder: the
+    pass fails.
   * run and role take --config, the configuration file to read.
 
  -- HardenSamba <hardensamba@users.noreply.github.com>  Tue, 22 Dec 2026 17:54:33 +0100
