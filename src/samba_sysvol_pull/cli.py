@@ -6,19 +6,29 @@ import argparse
 import logging
 import os
 import sys
+from pathlib import Path
 
 from . import commands, relay
-from .constants import EXIT_FAIL, NAME, SERVE_SOCKET
+from .constants import CONFIG_FILE, EXIT_FAIL, NAME, SERVE_SOCKET
 from .errors import PullError
 
 LOG = logging.getLogger(NAME)
-CONFIG_HELP = "smb.conf to read (default: Samba's)"
+
+
+# The files run and role read: this module's configuration, and Samba's smb.conf.
+# --config is an option of its own, so that argparse never takes it for --configfile.
+def add_files(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--config", type=Path,
+                        help=f"the module's configuration file (default: {CONFIG_FILE})")
+    parser.add_argument("-s", "--configfile", metavar="SMB_CONF",
+                        help="the smb.conf Samba itself runs with; no setting of the "
+                        "module is read there (default: Samba's)")
 
 
 # The arguments of the run command.
 def add_run(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     run = subparsers.add_parser("run", help="run one pass now (what the timer starts)")
-    run.add_argument("-s", "--configfile", help=CONFIG_HELP)
+    add_files(run)
     run.add_argument("-n", "--dry-run", action="store_true",
                      help="print what would change and change nothing")
     run.add_argument("--full", action="store_true",
@@ -34,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_run(subparsers)
     role = subparsers.add_parser("role", help="print the PDC emulator holder, the idmap "
                                  "reference and where this controller reads SYSVOL")
-    role.add_argument("-s", "--configfile", help=CONFIG_HELP)
+    add_files(role)
     relay_parser = subparsers.add_parser("relay", help="forced command of the SSH account")
     relay_parser.add_argument("--socket", default=SERVE_SOCKET, help=argparse.SUPPRESS)
     return parser
@@ -47,8 +57,8 @@ def dispatch(args: argparse.Namespace) -> int:
         return EXIT_FAIL
     try:
         if args.command == "run":
-            return commands.run(args.configfile, args.dry_run, args.full)
-        return commands.role(args.configfile)
+            return commands.run(args.config, args.configfile, args.dry_run, args.full)
+        return commands.role(args.config, args.configfile)
     except PullError as failure:
         LOG.error("%s", failure)
     except KeyboardInterrupt:

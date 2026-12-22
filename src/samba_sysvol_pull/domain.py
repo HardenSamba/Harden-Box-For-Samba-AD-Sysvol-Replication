@@ -1,8 +1,9 @@
-"""smb.conf and the local directory, opened as the system."""
+"""This module's settings, and Samba's smb.conf and directory, opened as the system."""
 
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 from . import settings
@@ -24,14 +25,17 @@ def load_lp(configfile: str | None) -> Any:
     return lp
 
 
-# This controller as a pass needs it: smb.conf, the directory opened as the system,
-# the realm, the local SYSVOL folder of the realm, the domain SID and the options.
+# This controller as a pass needs it: this module's settings, from its own file;
+# smb.conf, for what belongs to Samba (design 7); the directory opened as the system,
+# the realm, its local SYSVOL folder and the domain SID.
 class Domain:
-    # Opens smb.conf and the directory, in the process that uses them.
-    def __init__(self, configfile: str | None = None) -> None:
+    # Reads the settings, then opens smb.conf and the directory, in the process that
+    # uses them.
+    def __init__(self, config: Path | None = None, configfile: str | None = None) -> None:
         from samba.auth import system_session
         from samba.samdb import SamDB
 
+        self.settings = settings.read(config)
         self.lp = load_lp(configfile)
         sysvol = self.lp.get("path", SYSVOL_SERVICE)
         if not sysvol:
@@ -40,4 +44,3 @@ class Domain:
         self.realm = str(self.lp.get("realm")).lower()
         self.local_root = os.path.join(os.path.normpath(str(sysvol)), self.realm)
         self.domain_sid = str(self.samdb.get_domain_sid())
-        self.settings = settings.read(self.lp)

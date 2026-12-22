@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 
-from .constants import DEFAULT_PORT, OPTION, SSHD
+from .constants import DEFAULT_PORT, NAME, SSHD
 
 
 # The port the local sshd listens on, read with sshd -T as samba-idmap-sync reads
@@ -21,12 +21,12 @@ def local_port(tool: str = SSHD) -> int | None:
     return int(ports[0]) if ports else None
 
 
-# The port and where it comes from: "sysvol pull:ssh port", else samba-idmap-sync's
+# The port and where it comes from: this module's ssh port, else samba-idmap-sync's
 # ssh port, since both modules reach the same sshd, else the port the local sshd
 # listens on, which samba-idmap-sync then uses too, else 22.
 def choose(own: int | None, idmap: int | None) -> tuple[int, str]:
     if own is not None:
-        return own, OPTION + "ssh port"
+        return own, f"{NAME}'s ssh port"
     if idmap is not None:
         return idmap, "samba-idmap-sync's ssh port"
     local = local_port()

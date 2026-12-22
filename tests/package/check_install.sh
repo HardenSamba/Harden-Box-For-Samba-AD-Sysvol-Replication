@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks what installing the package left on the system: the account, the SSH
-# home owned by root, this controller's key, rsyncd.conf as a conffile, the
-# command, the Python package, the man page, and units installed but not enabled.
+# home owned by root, this controller's key, the configuration file and rsyncd.conf
+# as conffiles, the command, the Python package, the man page, and units installed
+# but not enabled.
 # Run as root after apt-get install.
 set -eu
 
@@ -19,8 +20,12 @@ getent group samba-sysvol-pull >/dev/null || fail "no group samba-sysvol-pull"
 [ "$(mode $conf/id_ed25519)" = "root:root 600" ] || fail "key"
 grep -q '^ssh-ed25519 ' $conf/id_ed25519.pub || fail "public key"
 [ "$(mode $conf/known_hosts)" = "root:root 644" ] || fail "known_hosts"
-dpkg-query -W -f='${Conffiles}\n' samba-sysvol-pull | grep -q "$conf/rsyncd.conf" \
-    || fail "rsyncd.conf is not a conffile"
+for file in rsyncd.conf samba-sysvol-pull.conf; do
+    [ "$(mode "$conf/$file")" = "root:root 644" ] || fail "$file: $(mode "$conf/$file")"
+    dpkg-query -W -f='${Conffiles}\n' samba-sysvol-pull | grep -q " $conf/$file " \
+        || fail "$file is not a conffile"
+done
+grep -q '^method = auto$' $conf/samba-sysvol-pull.conf || fail "configuration file content"
 samba-sysvol-pull --help | grep -q 'relay' || fail "command"
 (cd / && python3 -c 'import samba_sysvol_pull; print(samba_sysvol_pull.__file__)') \
     | grep -q '^/usr/lib/python3/dist-packages/samba_sysvol_pull/' || fail "python package"

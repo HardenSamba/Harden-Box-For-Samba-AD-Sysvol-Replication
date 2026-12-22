@@ -25,7 +25,7 @@ On every Samba domain controller:
       `samba-idmap-sync role` printing it.
 - [ ] sshd reachable from the other Samba controllers, on the port
       samba-idmap-sync uses (its `ssh port`, else the port sshd listens on), or
-      on the one `sysvol pull:ssh port` names in `smb.conf`.
+      on the one this module's own `ssh port` names (section 4).
 - [ ] The controllers' DNS names resolve, and their clocks agree (Kerberos).
 - [ ] A copy of SYSVOL, with its extended attributes and ACLs:
 
@@ -159,8 +159,23 @@ The package:
   `/var/lib/samba-sysvol-pull-ssh` belongs to root;
 - installs `/etc/hardensamba/samba-sysvol-pull/rsyncd.conf`, a conffile: edit
   `path` there if SYSVOL is not in `/var/lib/samba/sysvol`;
+- installs the module's configuration file,
+  `/etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf`, also a conffile,
+  with every default;
 - creates this controller's key, `/etc/hardensamba/samba-sysvol-pull/id_ed25519`,
   and an empty `known_hosts`.
+
+The defaults suit most domains. The configuration file sets, one `option = value`
+per line:
+
+| Option | Default | Set it when |
+|---|---|---|
+| `method` | `auto` | `smb`: this controller must always read the PDC emulator holder over SMB |
+| `ssh port` | samba-idmap-sync's port, else the local sshd's | rsync must use another port than samba-idmap-sync. When the other controllers' sshd is not on 22, set samba-idmap-sync's own `ssh port`, which every rsync pass needs first: this module follows it |
+| `exclude` | `DfsrPrivate, NtFrs_PreExisting___See_EventLog` | other names must be neither copied nor deleted; keep these two in the list |
+
+A change applies to the next pass. Save the file in UTF-8: a pass is refused when
+`exclude` holds a byte that is not. `smb.conf` holds no setting of this module.
 
 Check:
 
@@ -168,9 +183,10 @@ Check:
 samba-sysvol-pull role
 ```
 
-It prints the PDC emulator holder, the idmap reference, the method this
-controller will use and, for rsync, the sshd port and where it comes from, for
-example on `dc2` with a Windows holder:
+It prints a warning for each mistake in the configuration file, then the PDC
+emulator holder, the idmap reference, the method this controller will use and,
+for rsync, the sshd port and where it comes from, for example on `dc2` with a
+Windows holder:
 
 ```text
 PDC emulator holder: win1.example.lan (windows, Windows Server 2022 Standard)
@@ -313,11 +329,36 @@ apt install ./samba-sysvol-pull_0.1.1_all.deb
 
 Before unpacking, the package stops the timer, the serve socket and a pass in
 progress, and starts again the units that were running. An edited
-`rsyncd.conf` is kept (dpkg asks when the new version changes it too), as are
-the key, `known_hosts` and `authorized_keys`. Then `samba-sysvol-pull role` and
+`samba-sysvol-pull.conf` or `rsyncd.conf` is kept (dpkg asks when the new version
+changes it too), as are the key, `known_hosts` and `authorized_keys`. Then `samba-sysvol-pull role` and
 `journalctl -u samba-sysvol-pull.service` after the next pass.
 
-**From 0.1.0.** 0.1.0 took its default sshd port from `idmap sync:ssh port` in
+**From 0.1.** 0.1.0 and 0.1.1 read their settings in `smb.conf`, as
+`sysvol pull:method`, `sysvol pull:ssh port` and `sysvol pull:exclude`. Later
+versions read only `/etc/hardensamba/samba-sysvol-pull/samba-sysvol-pull.conf`,
+and carry nothing over. See first whether a controller sets any of them, in
+`smb.conf` or in a file it includes:
+
+```sh
+testparm -s 2>/dev/null | grep -iE 'sysvol[[:space:]]*pull'
+```
+
+If it prints nothing, there is nothing to do. Otherwise the upgrade lists the
+same options, as the new file takes them, and leaves `smb.conf` as it is. Then, on
+that controller:
+
+1. set the values to keep in the new file;
+2. check the method and the port with `samba-sysvol-pull role`, and with an
+   `exclude` list, the deletions with `samba-sysvol-pull run --dry-run`;
+3. delete the old lines, once a rollback to 0.1 is ruled out.
+
+Until the new `exclude` has every name of an old `sysvol pull:exclude`, or that
+line is deleted, every pass that would copy is refused, since it would delete the
+local entries only the old list kept: `samba-sysvol-pull.service` fails and the
+journal names what is missing. The other options do not stop a pass: it runs with
+their new values.
+
+**From 0.1.0.** 0.1.0 also took its default sshd port from `idmap sync:ssh port` in
 `smb.conf`. Later versions read no option of samba-idmap-sync's from `smb.conf`:
 they take the port samba-idmap-sync uses from `samba-idmap-sync role` (design,
 section 4). With samba-idmap-sync 0.3, that is still `idmap sync:ssh port`, so
@@ -347,6 +388,12 @@ apt install --allow-downgrades ./samba-sysvol-pull_0.1.0_all.deb
 Until the problem is fixed, `apt-mark hold samba-sysvol-pull` keeps
 `apt upgrade` from bringing the new version back; `apt-mark unhold` ends it.
 
+0.1.0 and 0.1.1 read their settings in `smb.conf` and ignore
+`samba-sysvol-pull.conf`. Before going back to one of them, set there, in
+`[global]`, the values that are not the defaults: `sysvol pull:method`,
+`sysvol pull:ssh port`, and above all `sysvol pull:exclude`, without which the
+first pass deletes the local entries only that list kept.
+
 0.1.0 takes its default port from `idmap sync:ssh port`, else 22. Before going
 back to it on a controller whose `smb.conf` no longer has that line, and whose
 sshd does not listen on 22, set `sysvol pull:ssh port`; otherwise every rsync
@@ -369,7 +416,8 @@ stops and removes the command and the units, and keeps the key and the trust.
 apt purge samba-sysvol-pull
 ```
 
-also removes the key, `known_hosts`, `rsyncd.conf` and the SSH account's home.
+also removes the key, `known_hosts`, `samba-sysvol-pull.conf`, `rsyncd.conf` and
+the SSH account's home.
 The account itself is kept, as Debian keeps system accounts. SYSVOL is left as
 it is.
 

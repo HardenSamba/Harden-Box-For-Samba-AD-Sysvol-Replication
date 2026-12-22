@@ -1,4 +1,4 @@
-"""In-memory stand-ins for the holder's share, the local descriptors and smb.conf."""
+"""In-memory stand-ins for the holder's share and the local descriptors."""
 
 from __future__ import annotations
 
@@ -74,13 +74,6 @@ class FakeAcl:
         found = os.lstat(path)
         self.sets += 1
         self.store[(found.st_dev, found.st_ino)] = sd
-
-
-# smb.conf as LoadParm reads it: an option's value, or None when it is not set.
-class FakeLp(dict[str, str]):
-    # The value of an option of [global].
-    def get(self, name: str, service: Any = None) -> Any:  # type: ignore[override]
-        return super().get(name)
 
 
 # A holder's SYSVOL with one policy, a logon script, and a DfsrPrivate folder.

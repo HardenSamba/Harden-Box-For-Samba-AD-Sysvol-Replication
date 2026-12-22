@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .constants import OPTION
+from .constants import NAME
 from .holder import Holder
 from .reference import Reference
 from .settings import Settings
@@ -44,7 +44,7 @@ def choose(holder: Holder, reference: Reference | None, unknown: str | None,
     if holder.is_self:
         return Plan("none", "", "this controller holds the PDC emulator role: it is the source")
     if settings.method == "smb":
-        return Plan("smb", holder.host, f"{OPTION}method = smb")
+        return Plan("smb", holder.host, f"{NAME}'s method is smb")
     if reference is None:
         return Plan("smb", holder.host, f"no idmap reference ({unknown}); SMB needs none")
     return with_reference(holder, reference)
