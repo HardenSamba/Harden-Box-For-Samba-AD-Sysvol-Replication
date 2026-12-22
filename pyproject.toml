@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "samba-sysvol-pull"
-version = "0.1.1"
+version = "0.2.0"
 description = "Copies SYSVOL to every Samba domain controller with its NT and POSIX permissions."
 requires-python = ">=3.11"
 dependencies = []

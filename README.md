@@ -93,7 +93,7 @@ of samba-idmap-sync, which this module recommends, is declared the same way
 **From a release's `.deb`**, on every Samba domain controller:
 
 ```sh
-apt install ./samba-sysvol-pull_0.1.1_all.deb
+apt install ./samba-sysvol-pull_0.2.0_all.deb
 ```
 
 The units are installed disabled. [docs/deployment.md](docs/deployment.md) is
@@ -104,13 +104,15 @@ Without the package, `install.sh` installs the same files by hand.
 
 ## Status
 
-Version 0.1.1. The maintainer tested it on a lab domain whose PDC emulator
-holder runs Samba: on another controller, each pass aligned `idmap.ldb` with
-samba-idmap-sync 0.4, then copied SYSVOL from the holder with rsync over the SSH
-relay, a new policy included. CI tests the source selection, the SMB mirror
-against an in-memory holder, the reading of `samba-idmap-sync role`, the port
-selection, the rsync command lines, the relay, and the package's installation,
-reinstallation and purge, and its installation from a signed APT archive.
+Version 0.2.0. It moves the settings to the module's own file; how SYSVOL is
+copied has not changed since 0.1.1, which the maintainer tested on a lab domain
+whose PDC emulator holder runs Samba: on another controller, each pass aligned
+`idmap.ldb` with samba-idmap-sync 0.4, then copied SYSVOL from the holder with
+rsync over the SSH relay, a new policy included. CI tests the configuration file,
+the source selection, the SMB mirror against an in-memory holder, the reading of
+`samba-idmap-sync role`, the port selection, the rsync command lines, the relay,
+and the package's installation, reinstallation and purge, its upgrade notice, and
+its installation from a signed APT archive.
 
 ## Development
 
